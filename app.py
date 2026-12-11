@@ -1,5 +1,6 @@
 import os
 import json
+import base64
 import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -9,6 +10,22 @@ from werkzeug.security import generate_password_hash, check_password_hash
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "change-this-secret")
 DB = os.getenv("DATABASE_PATH", "bulls.db")
+
+def uploaded_image_data(field_name="logo"):
+    image = request.files.get(field_name)
+    if not image or not image.filename:
+        return None
+    allowed = {"image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"}
+    if image.mimetype not in allowed:
+        flash("Please upload a PNG, JPG, WEBP, GIF or SVG image.")
+        return None
+    raw = image.read(2 * 1024 * 1024 + 1)
+    if len(raw) > 2 * 1024 * 1024:
+        flash("Partner image must be 2 MB or smaller.")
+        return None
+    if not raw:
+        return None
+    return "data:" + image.mimetype + ";base64," + base64.b64encode(raw).decode("ascii")
 
 def db():
     con = sqlite3.connect(DB)
@@ -389,7 +406,7 @@ def admin_manage(kind):
     title,desc,table,cols,post_url=configs[kind]
     items=rows("SELECT * FROM "+table+" ORDER BY id DESC")
     fields = [{"name":c,"label":c.replace("_"," ").title(),"value_type":"number" if c in ["played","won","drawn","lost","gf","ga","points"] else ("url" if c in ["website","logo","source_url"] else "text")} for c in cols]
-    body=render_template_string("""<div class="admin-manage-head"><h1>{{title}}</h1><p>{{desc}}</p></div>{% if kind!='league' %}<section class="admin-module-card"><h3>Add {{title}}</h3><form method="post" action="{{post_url}}">{% for f in fields %}<label>{{f.label}}</label>{% if f.name=='body' %}<textarea name="{{f.name}}" required></textarea>{% else %}<input name="{{f.name}}" type="{{f.value_type}}" {% if f.name in ['name','title','team','opponent'] %}required{% endif %}>{% endif %}{% endfor %}<button class="settings-save">＋ Add {{title}}</button></form></section>{% endif %}{% if kind=='league' %}<section class="league-admin-panel"><div class="league-admin-panel-head"><h3>LEAGUE STANDINGS</h3><span>{{items|length}} CLUBS</span></div><div class="league-admin-scroll"><table class="league-admin-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>PTS</th><th>ACTIONS</th></tr></thead><tbody>{% for item in items %}<tr class="{% if item.team=='Dharan Bulls FC' %}league-admin-bulls{% endif %}"><td>{{loop.index}}</td><td class="league-admin-team">{{item.team}}{% if item.team=='Dharan Bulls FC' %}<small>OUR CLUB</small>{% endif %}</td><td>{{item.played}}</td><td>{{item.won}}</td><td>{{item.drawn}}</td><td>{{item.lost}}</td><td>{{item.gf}}</td><td>{{item.ga}}</td><td><b>{{item.points}}</b></td><td><div class="league-admin-actions"><a class="settings-edit-link" href="/admin/edit/standing/{{item.id}}">Edit</a><form method="post" action="/admin/delete/standing/{{item.id}}" onsubmit="return confirm('Delete this club from the league table?')"><button class="settings-delete">Delete</button></form></div></td></tr>{% else %}<tr><td colspan="10" class="league-admin-empty">No clubs added yet.</td></tr>{% endfor %}</tbody></table></div></section>{% else %}<div class="admin-module-list"><h3>{{title}} <span>{{items|length}} records</span></h3>{% for item in items %}<article><div><b>{% if kind=='matches' %}vs {% endif %}{{item[cols[0]]}}</b><p>{% for c in cols[1:] %}{% if item[c] %}{{c.replace('_',' ').title()}}: {{item[c]}}{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p></div><a class="settings-edit-link" href="/admin/edit/{{edit_kind}}/{{item.id}}">Edit</a><form method="post" action="/admin/delete/{{edit_kind}}/{{item.id}}" onsubmit="return confirm('Remove this item?')"><button class="settings-delete">Remove</button></form></article>{% else %}<p>No {{title|lower}} added yet.</p>{% endfor %}</div>{% endif %}""",title=title,desc=desc,fields=fields,items=items,cols=cols,post_url=post_url,kind=kind,edit_kind={"players":"player","news":"news","matches":"match","league":"standing","sponsors":"sponsor"}[kind])
+    body=render_template_string("""<div class="admin-manage-head"><h1>{{title}}</h1><p>{{desc}}</p></div>{% if kind!='league' %}<section class="admin-module-card"><h3>Add {{title}}</h3><form method="post" enctype="multipart/form-data" action="{{post_url}}">{% for f in fields %}<label>{{f.label}}</label>{% if f.name=='body' %}<textarea name="{{f.name}}" required></textarea>{% elif kind=='sponsors' and f.name=='logo' %}<input name="logo" type="url" placeholder="Optional image URL"><label>Or upload partner logo / image</label><input name="logo_file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"><small style="display:block;color:#94a3b8;font-size:10px;margin:4px 0 12px">PNG, JPG, WEBP, GIF or SVG · Max 2 MB</small>{% else %}<input name="{{f.name}}" type="{{f.value_type}}" {% if f.name in ['name','title','team','opponent'] %}required{% endif %}>{% endif %}{% endfor %}<button class="settings-save">＋ Add {{title}}</button></form></section>{% endif %}{% if kind=='league' %}<section class="league-admin-panel"><div class="league-admin-panel-head"><h3>LEAGUE STANDINGS</h3><span>{{items|length}} CLUBS</span></div><div class="league-admin-scroll"><table class="league-admin-table"><thead><tr><th>#</th><th>TEAM</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>PTS</th><th>ACTIONS</th></tr></thead><tbody>{% for item in items %}<tr class="{% if item.team=='Dharan Bulls FC' %}league-admin-bulls{% endif %}"><td>{{loop.index}}</td><td class="league-admin-team">{{item.team}}{% if item.team=='Dharan Bulls FC' %}<small>OUR CLUB</small>{% endif %}</td><td>{{item.played}}</td><td>{{item.won}}</td><td>{{item.drawn}}</td><td>{{item.lost}}</td><td>{{item.gf}}</td><td>{{item.ga}}</td><td><b>{{item.points}}</b></td><td><div class="league-admin-actions"><a class="settings-edit-link" href="/admin/edit/standing/{{item.id}}">Edit</a><form method="post" action="/admin/delete/standing/{{item.id}}" onsubmit="return confirm('Delete this club from the league table?')"><button class="settings-delete">Delete</button></form></div></td></tr>{% else %}<tr><td colspan="10" class="league-admin-empty">No clubs added yet.</td></tr>{% endfor %}</tbody></table></div></section>{% else %}<div class="admin-module-list"><h3>{{title}} <span>{{items|length}} records</span></h3>{% for item in items %}<article><div><b>{% if kind=='matches' %}vs {% endif %}{{item[cols[0]]}}</b><p>{% for c in cols[1:] %}{% if item[c] %}{{c.replace('_',' ').title()}}: {{item[c]}}{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p></div><a class="settings-edit-link" href="/admin/edit/{{edit_kind}}/{{item.id}}">Edit</a><form method="post" action="/admin/delete/{{edit_kind}}/{{item.id}}" onsubmit="return confirm('Remove this item?')"><button class="settings-delete">Remove</button></form></article>{% else %}<p>No {{title|lower}} added yet.</p>{% endfor %}</div>{% endif %}""",title=title,desc=desc,fields=fields,items=items,cols=cols,post_url=post_url,kind=kind,edit_kind={"players":"player","news":"news","matches":"match","league":"standing","sponsors":"sponsor"}[kind])
     return admin_section_page(title,body)
 
 @app.route("/admin/section/<module>", methods=["GET", "POST"])
@@ -516,8 +533,9 @@ def add_content(kind):
         con.execute("INSERT INTO news(title,body,date,source,source_url) VALUES(?,?,?,?,?)",
                     (request.form["title"], request.form["body"], request.form.get("date",""), request.form.get("source","Club update"), request.form.get("source_url","")))
     elif kind == "sponsor":
+        logo = uploaded_image_data("logo_file") or request.form.get("logo", "").strip()
         con.execute("INSERT INTO sponsors(name,tier,website,logo) VALUES(?,?,?,?)",
-                    (request.form["name"], request.form.get("tier","Partner"), request.form.get("website",""), request.form.get("logo","")))
+                    (request.form["name"], request.form.get("tier","Partner"), request.form.get("website",""), logo))
     elif kind == "match":
         con.execute("INSERT INTO matches(opponent,date,venue) VALUES(?,?,?)",
                     (request.form["opponent"], request.form.get("date",""), request.form.get("venue","")))
@@ -558,6 +576,10 @@ def edit_content(kind, item_id):
     con = db()
     if request.method == "POST":
         values = [request.form.get(col, "").strip() for col in columns]
+        if kind == "sponsor":
+            uploaded_logo = uploaded_image_data("logo_file")
+            if uploaded_logo:
+                values[columns.index("logo")] = uploaded_logo
         if kind == "standing":
             values = [values[0]] + [int(v or 0) for v in values[1:]]
         assignments = ",".join(col + "=?" for col in columns)
@@ -570,7 +592,7 @@ def edit_content(kind, item_id):
     if not item:
         abort(404)
     fields = [{"name": col, "value": item[col] or "", "textarea": col == "body", "label": col.replace("_", " ").title()} for col in columns]
-    body = render_template_string("""<section class="page-hero"><div class="eyebrow">CONTENT MANAGEMENT</div><h1 class="page-title">EDIT<br>ENTRY.</h1></section><div class="settings-app"><div class="settings-card"><form method="post" class="settings-content">{% for f in fields %}<label>{{f.label}}</label>{% if f.textarea %}<textarea name="{{f.name}}" required>{{f.value}}</textarea>{% else %}<input name="{{f.name}}" value="{{f.value}}" {% if f.name in ['name','title','team'] %}required{% endif %}>{% endif %}{% endfor %}<button class="settings-save">Save changes</button><a class="settings-edit-link" href="/admin">Cancel</a></form></div></div>""", fields=fields)
+    body = render_template_string("""<section class="page-hero"><div class="eyebrow">CONTENT MANAGEMENT</div><h1 class="page-title">EDIT<br>ENTRY.</h1></section><div class="settings-app"><div class="settings-card"><form method="post" enctype="multipart/form-data" class="settings-content">{% for f in fields %}<label>{{f.label}}</label>{% if f.textarea %}<textarea name="{{f.name}}" required>{{f.value}}</textarea>{% elif kind=='sponsor' and f.name=='logo' %}<input name="logo" value="{{f.value}}" placeholder="Image URL or existing uploaded image"><label>Upload a replacement partner image</label><input name="logo_file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"><small style="display:block;color:#94a3b8;font-size:10px;margin:4px 0 12px">PNG, JPG, WEBP, GIF or SVG · Max 2 MB. Leave empty to keep the current image.</small>{% else %}<input name="{{f.name}}" value="{{f.value}}" {% if f.name in ['name','title','team'] %}required{% endif %}>{% endif %}{% endfor %}<button class="settings-save">Save changes</button><a class="settings-edit-link" href="/admin">Cancel</a></form></div></div>""", fields=fields, kind=kind)
     return page("Edit Content", "", body)
 
 
