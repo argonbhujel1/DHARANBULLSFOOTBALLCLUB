@@ -157,7 +157,18 @@ BASE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name=
 <div class="topline"><span>OFFICIAL CLUB WEBSITE · DHARAN, KOSHI, NEPAL</span><span>NAVY · RED · WHITE</span></div>
 <header><nav class="nav"><a class="brand" href="/"><img class="club-logo" src="https://nfl.com.np/img/clubs/DBFC.webp" alt="Dharan Bulls FC official crest"><span>DHARAN BULLS FC</span></a><button class="menu-toggle" onclick="document.querySelector('.navlinks').classList.toggle('open')">MENU ☰</button><div class="navlinks"><a class="{{ 'active' if active=='home' else '' }}" href="/">HOME</a><a class="{{ 'active' if active=='club' else '' }}" href="/club">CLUB</a><a class="{{ 'active' if active=='team' else '' }}" href="/team">TEAM</a><a class="{{ 'active' if active=='matches' else '' }}" href="/matches">MATCHES</a><a class="{{ 'active' if active=='news' else '' }}" href="/news">NEWS</a><a class="{{ 'active' if active=='partners' else '' }}" href="/partners">PARTNERS</a><a class="{{ 'active' if active=='contact' else '' }}" href="/contact">CONTACT</a></div></nav></header>
 {{ body|safe }}
-<footer><div class="footer-top"><div><div class="footer-brand">DHARAN BULLS FC</div><p class="footer-copy">One city. One club. One ambition. Representing Dharan and the spirit of Koshi Province on the national football stage.</p><span class="status">NAVY · RED · WHITE</span></div><div class="footer-col"><b>EXPLORE</b><a href="/club">About the Club</a><a href="/team">First Team</a><a href="/matches">Fixtures</a><a href="/news">Club News</a></div><div class="footer-col"><b>OFFICIAL INFORMATION</b><a href="/partners">Partners & Sponsors</a><a href="https://nfl.com.np/clubs/dharan-bulls-fc/" target="_blank" rel="noopener">Nepal Football League ↗</a><span>Digital platform by <strong>UUCC</strong></span></div></div><div class="footer-bottom"><span>© 2026 DHARAN BULLS FC. ALL RIGHTS RESERVED.</span><span>WEBSITE & DIGITAL PLATFORM BY <a href="https://uucc.org.np" target="_blank" rel="noopener">UUCC — UNITED UTILITY & COMPUTING COMPANY</a></span></div></footer></body></html>"""
+<footer><div class="footer-top"><div><div class="footer-brand">DHARAN BULLS FC</div><p class="footer-copy">One city. One club. One ambition. Representing Dharan and the spirit of Koshi Province on the national football stage.</p><span class="status">NAVY · RED · WHITE</span></div><div class="footer-col"><b>EXPLORE</b><a href="/club">About the Club</a><a href="/team">First Team</a><a href="/matches">Fixtures</a><a href="/news">Club News</a></div><div class="footer-col"><b>OFFICIAL INFORMATION</b><a href="/partners">Partners & Sponsors</a><a href="https://nfl.com.np/clubs/dharan-bulls-fc/" target="_blank" rel="noopener">Nepal Football League ↗</a><span>Digital platform by <strong>UUCC</strong></span></div></div><div class="footer-bottom"><span>© 2026 DHARAN BULLS FC. ALL RIGHTS RESERVED.</span><span>WEBSITE & DIGITAL PLATFORM BY <a href="https://uucc.org.np" target="_blank" rel="noopener">UUCC — UNITED UTILITY & COMPUTING COMPANY</a></span></div></footer><script>
+(function(){
+  document.addEventListener('contextmenu',function(e){e.preventDefault();});
+  document.addEventListener('keydown',function(e){
+    var k=(e.key||'').toLowerCase();
+    if(e.key==='F12'||(e.ctrlKey&&e.shiftKey&&['i','j','c'].includes(k))||(e.ctrlKey&&k==='u')){
+      e.preventDefault();e.stopPropagation();return false;
+    }
+  },true);
+})();
+</script>
+</body></html>"""
 
 def page(title, active, body):
     return render_template_string(BASE, title=title, active=active, body=body)
