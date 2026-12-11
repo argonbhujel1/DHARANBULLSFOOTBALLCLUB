@@ -26,6 +26,12 @@ def init_db():
     CREATE TABLE IF NOT EXISTS auction_settings(id INTEGER PRIMARY KEY CHECK(id=1), title TEXT DEFAULT 'PLAYER AUCTION', deadline TEXT DEFAULT '');
     """)
     con.execute("INSERT OR IGNORE INTO auction_settings(id,title,deadline) VALUES(1,'PLAYER AUCTION','')")
+    con.executemany("INSERT OR IGNORE INTO standings(team,played,won,drawn,lost,gf,ga,points) VALUES(?,0,0,0,0,0,0,0)", [
+        ("Kathmandu Rayzrs FC",), ("Lalitpur City FC",), ("FC Chitwan",),
+        ("Pokhara Thunders FC",), ("Butwal Lumbini FC",), ("Dhangadhi FC",),
+        ("Jhapa FC",), ("Birgunj Allstars FC",), ("Karnali Surkhet FC",),
+        ("Dharan Bulls FC",)
+    ])
     if not con.execute("SELECT 1 FROM admins LIMIT 1").fetchone():
         con.execute("INSERT INTO admins VALUES(?,?)", (
             os.getenv("ADMIN_USER", "admin@dharanbulls"),
@@ -144,7 +150,7 @@ def team():
 @app.get("/matches")
 def matches():
     fixtures = rows("SELECT * FROM matches ORDER BY id")
-    table = rows("SELECT * FROM standings ORDER BY points DESC, (gf-ga) DESC, gf DESC, team ASC")
+    table = rows("SELECT * FROM standings ORDER BY CASE team WHEN 'Kathmandu Rayzrs FC' THEN 1 WHEN 'Lalitpur City FC' THEN 2 WHEN 'FC Chitwan' THEN 3 WHEN 'Pokhara Thunders FC' THEN 4 WHEN 'Butwal Lumbini FC' THEN 5 WHEN 'Dhangadhi FC' THEN 6 WHEN 'Jhapa FC' THEN 7 WHEN 'Birgunj Allstars FC' THEN 8 WHEN 'Karnali Surkhet FC' THEN 9 WHEN 'Dharan Bulls FC' THEN 10 ELSE 11 END, points DESC, (gf-ga) DESC")
     auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
     auction = auction_rows[0] if auction_rows else None
     auction_live = False
@@ -156,7 +162,7 @@ def matches():
     body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / MATCH CENTRE</div><div class="eyebrow">THE ROAD TO GLORY</div><h1 class="page-title">MATCH<br>CENTRE.</h1></section>
     <section class="section"><div class="eyebrow">NEPAL FOOTBALL LEAGUE · SEASON ONE</div><h2>SEASON COUNTDOWN.</h2><p class="section-intro">The inaugural season is scheduled to kick off on 13 February 2027.</p><div class="countdown" data-countdown="2027-02-13T00:00:00+05:45"><div><strong data-days>---</strong><span>DAYS</span></div><div><strong data-hours>--</strong><span>HOURS</span></div><div><strong data-minutes>--</strong><span>MINUTES</span></div><div><strong data-seconds>--</strong><span>SECONDS</span></div></div>
     {% if auction_live %}<div class="auction-panel" id="auction-countdown"><div class="eyebrow">THE PLAYER AUCTION</div><h2>{{auction.title}}</h2><p class="section-intro">Countdown to the scheduled auction closing time.</p><div class="countdown" data-countdown="{{auction.deadline}}+05:45"><div><strong data-days>---</strong><span>DAYS</span></div><div><strong data-hours>--</strong><span>HOURS</span></div><div><strong data-minutes>--</strong><span>MINUTES</span></div><div><strong data-seconds>--</strong><span>SECONDS</span></div></div></div>{% endif %}
-    <div class="section-head" style="margin-top:60px"><div><div class="eyebrow">NEPAL FOOTBALL LEAGUE</div><h2>LEAGUE TABLE.</h2></div></div>{% if table %}<div class="table-wrap"><table class="league-table"><thead><tr><th>#</th><th>CLUB</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>{% for t in table %}<tr><td>{{loop.index}}</td><td class="team-name">{{t.team}}</td><td>{{t.played}}</td><td>{{t.won}}</td><td>{{t.drawn}}</td><td>{{t.lost}}</td><td>{{t.gf}}</td><td>{{t.ga}}</td><td>{{t.gf-t.ga}}</td><td><b>{{t.points}}</b></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-table">OFFICIAL LEAGUE STANDINGS NOT PUBLISHED YET. TABLE WILL UPDATE WHEN VERIFIED RESULTS ARE ENTERED.</div>{% endif %}
+    <div class="section-head" style="margin-top:60px"><div><div class="eyebrow">NEPAL FOOTBALL LEAGUE · SEASON 01</div><h2>LEAGUE TABLE.</h2><p class="section-intro">All 10 confirmed clubs · Pre-season standings · Points will update as official results are recorded.</p></div></div>{% if table %}<div class="table-wrap"><table class="league-table"><thead><tr><th>#</th><th>CLUB</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>{% for t in table %}<tr><td>—</td><td class="team-name">{{t.team}}</td><td>{{t.played}}</td><td>{{t.won}}</td><td>{{t.drawn}}</td><td>{{t.lost}}</td><td>{{t.gf}}</td><td>{{t.ga}}</td><td>{{t.gf-t.ga}}</td><td><b>{{t.points}}</b></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-table">OFFICIAL LEAGUE STANDINGS NOT PUBLISHED YET. TABLE WILL UPDATE WHEN VERIFIED RESULTS ARE ENTERED.</div>{% endif %}
     <div class="section-head" style="margin-top:65px"><div><div class="eyebrow">MATCH SCHEDULE</div><h2>FIXTURES & RESULTS.</h2></div></div><p class="section-intro">Specific Dharan Bulls fixtures, venues and kick-off times will appear here after official release.</p>{% for m in fixtures %}<div class="fixture"><strong>DHARAN BULLS VS {{m.opponent}}</strong><span>{{m.date}} · {{m.venue}}</span></div>{% else %}<div class="empty-table">FIXTURES WILL BE ANNOUNCED OFFICIALLY.</div>{% endfor %}</section>
     <script>(function(){function tick(){document.querySelectorAll('[data-countdown]').forEach(function(box){var end=new Date(box.dataset.countdown).getTime(),left=end-Date.now();if(left<=0){if(box.closest('#auction-countdown')){box.closest('#auction-countdown').remove();}else{box.innerHTML='<div class="countdown-ended">SEASON ONE HAS KICKED OFF</div>';}return;}var d=Math.floor(left/86400000),h=Math.floor(left%86400000/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);box.querySelector('[data-days]').textContent=d;box.querySelector('[data-hours]').textContent=String(h).padStart(2,'0');box.querySelector('[data-minutes]').textContent=String(m).padStart(2,'0');box.querySelector('[data-seconds]').textContent=String(s).padStart(2,'0');});}tick();setInterval(tick,1000);})();</script>""", fixtures=fixtures, table=table, auction=auction, auction_live=auction_live)
     return page("Match Centre", "matches", body)
