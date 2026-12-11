@@ -87,7 +87,7 @@ header{background:var(--navy);color:white;position:sticky;top:0;z-index:50;box-s
 .navlinks{display:flex;align-items:center;gap:clamp(12px,2vw,28px);font-size:10px;font-weight:900;letter-spacing:1px}
 .navlinks a{opacity:.8;padding:34px 0;border-bottom:3px solid transparent}.navlinks a:hover,.navlinks a.active{opacity:1;border-color:var(--red)}
 .menu-toggle{display:none;background:none;color:white;border:1px solid #ffffff55;padding:9px 12px}
-.hero{min-height:660px;background:linear-gradient(90deg,#061326f2 0%,#061326a8 48%,#06132620 100%),url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=2200&q=88') center/cover;display:flex;align-items:end;color:white;padding:7% 8%}
+.hero{min-height:660px;background:linear-gradient(90deg,#061326f2 0%,#061326a8 48%,#06132620 100%),url('https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSxA3Pfed6BY8X2McA3euPV9hXg5V2yFsfUWhPKFLx-fEmlEQATpSf1tB4&s=10') center/cover;display:flex;align-items:end;color:white;padding:7% 8%}
 .hero-content{max-width:850px}.eyebrow{color:var(--red);font-size:11px;font-weight:900;letter-spacing:4px;text-transform:uppercase}
 .hero h1{font:900 clamp(78px,14vw,180px)/.77 'Barlow Condensed';letter-spacing:-3px;margin:24px 0;text-transform:uppercase}.hero p{max-width:520px;color:#d7dce3;line-height:1.8;font-size:14px}
 .btn{display:inline-flex;align-items:center;gap:15px;background:var(--red);color:white;padding:16px 23px;font-size:10px;font-weight:900;letter-spacing:1.5px;margin-top:15px;border:0;cursor:pointer}.btn.dark{background:var(--navy)}.btn.outline{background:transparent;border:1px solid #ffffff88}
