@@ -1,42 +1,241 @@
-import os,sqlite3
-from flask import Flask,request,session,redirect,render_template_string,flash
-from werkzeug.security import generate_password_hash,check_password_hash
-app=Flask(__name__);app.secret_key=os.getenv("SECRET_KEY","change-this-secret");DB=os.getenv("DATABASE_PATH","bulls.db")
+import os
+import sqlite3
+from flask import Flask, request, session, redirect, url_for, render_template_string, flash, abort
+from werkzeug.security import generate_password_hash, check_password_hash
+
+app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY", "change-this-secret")
+DB = os.getenv("DATABASE_PATH", "bulls.db")
+
 def db():
- c=sqlite3.connect(DB);c.row_factory=sqlite3.Row;return c
-c=db();c.executescript("CREATE TABLE IF NOT EXISTS admins(username TEXT PRIMARY KEY,password TEXT);CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY,name TEXT,position TEXT,number TEXT);CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY,opponent TEXT,date TEXT,venue TEXT);CREATE TABLE IF NOT EXISTS news(id INTEGER PRIMARY KEY,title TEXT,body TEXT);")
-if not c.execute("SELECT 1 FROM admins").fetchone():c.execute("INSERT INTO admins VALUES(?,?)",(os.getenv("ADMIN_USER","admin@dharanbulls"),generate_password_hash(os.getenv("ADMIN_PASSWORD","bullsadmin@123"))))
-c.commit();c.close()
-T="""<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>{{title}} | DHARAN BULLS</title><link href='https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800;900&family=Inter:wght@400;700;900&display=swap' rel=stylesheet><style>*{box-sizing:border-box}body{margin:0;background:#f1f0ec;color:#111;font-family:Inter}a{color:inherit;text-decoration:none}.top{background:#111;color:white;padding:10px 5%;font-size:10px;letter-spacing:3px}.nav{background:white;padding:20px 5%;display:flex;justify-content:space-between;position:sticky;top:0}.brand{font:900 25px 'Barlow Condensed'}.links{display:flex;gap:25px;font-size:11px;font-weight:900}.hero{min-height:620px;background:linear-gradient(90deg,#000d,#0002),url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=2000&q=85') center/cover;color:white;display:flex;align-items:end;padding:7%}.red{color:#ed3038;font-weight:900;letter-spacing:4px;font-size:11px}.hero h1{font:900 clamp(75px,13vw,155px)/.8 'Barlow Condensed';margin:20px 0}.hero p{max-width:470px;line-height:1.7;color:#ddd}.btn,button{background:#d71920;color:white;border:0;padding:15px 22px;font-weight:900;display:inline-block;cursor:pointer}.ticker{background:#d71920;color:white;padding:16px 5%;display:flex;justify-content:space-between;font:900 18px 'Barlow Condensed';letter-spacing:2px}.section{padding:70px 5%}.section h2{font:900 clamp(45px,7vw,80px) 'Barlow Condensed';margin:12px 0 30px;text-transform:uppercase}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.tile,.panel{background:white;padding:25px}.tile h3{font:800 32px 'Barlow Condensed';text-transform:uppercase;margin-top:40px}.fixture{background:#111;color:white;padding:22px;margin:10px 0;display:flex;justify-content:space-between}.stories{display:grid;grid-template-columns:1fr 1fr;gap:15px}.footer{background:#111;color:white;padding:50px 5%;display:flex;justify-content:space-between;flex-wrap:wrap}.admin{max-width:900px;margin:40px auto;padding:20px}.panel{margin:15px 0}.panel input,.panel textarea{width:100%;padding:13px;margin:7px 0;border:1px solid #ccc}@media(max-width:700px){.links{gap:8px;font-size:9px}.grid,.stories{grid-template-columns:1fr}.hero{min-height:500px}.ticker{font-size:12px;gap:8px;flex-wrap:wrap}}</style></head><body><div class=top>OFFICIAL CLUB WEBSITE · DHARAN, NEPAL</div><nav class=nav><a class=brand href=/>◆ DHARAN BULLS FC</a><div class=links><a href='/#club'>CLUB</a><a href='/#team'>TEAM</a><a href='/#matches'>MATCHES</a><a href='/#news'>NEWS</a><a href=/admin>ADMIN</a></div></nav>{{body|safe}}<footer class=footer><b>DHARAN BULLS FOOTBALL CLUB</b><span>ONE CITY. ONE CLUB. ONE AMBITION. · TECHNOLOGY BY UUCC</span></footer></body></html>"""
+    con = sqlite3.connect(DB)
+    con.row_factory = sqlite3.Row
+    return con
+
+def init_db():
+    con = db()
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS admins(username TEXT PRIMARY KEY, password TEXT);
+    CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, position TEXT, number TEXT, note TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY AUTOINCREMENT, opponent TEXT, date TEXT, venue TEXT);
+    CREATE TABLE IF NOT EXISTS news(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, date TEXT DEFAULT '', source TEXT DEFAULT '', source_url TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS sponsors(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, tier TEXT DEFAULT 'Partner', website TEXT DEFAULT '', logo TEXT DEFAULT '');
+    """)
+    if not con.execute("SELECT 1 FROM admins LIMIT 1").fetchone():
+        con.execute("INSERT INTO admins VALUES(?,?)", (
+            os.getenv("ADMIN_USER", "admin@dharanbulls"),
+            generate_password_hash(os.getenv("ADMIN_PASSWORD", "bullsadmin@123"))
+        ))
+    # Confirmed marquee signing. Do not seed an unconfirmed full squad.
+    if not con.execute("SELECT 1 FROM players WHERE name = ?", ("Kiran Chemjong",)).fetchone():
+        con.execute("INSERT INTO players(name, position, number, note) VALUES(?,?,?,?)",
+                    ("Kiran Chemjong", "Goalkeeper", "—", "Confirmed marquee player for NFL Season One."))
+    # Publicly reported club milestones, inserted only once.
+    confirmed_news = [
+        ("Dharan Bulls name Kiran Chemjong as marquee player",
+         "Nepal national team captain and veteran goalkeeper Kiran Chemjong has been announced as Dharan Bulls FC's marquee player for the inaugural Nepal Football League season.",
+         "7 December 2026", "The Kathmandu Post",
+         "https://kathmandupost.com/sports/2026/12/07/kiran-chemjong-returns-home-as-dharan-bulls-marquee-signing"),
+        ("Dharan selected for the inaugural Nepal Football League",
+         "Dharan was selected as one of three new franchises to complete the 10-club lineup for the inaugural Nepal Football League. Himalaya Television Network put forward the Dharan proposal, with Dayahang Rai and former footballer Kendra Limbu also associated with the franchise.",
+         "27 November 2026", "OnlineKhabar",
+         "https://english.onlinekhabar.com/dharan-birgunj-surkhet-nepal-football-league.html")
+    ]
+    for item in confirmed_news:
+        if not con.execute("SELECT 1 FROM news WHERE title = ?", (item[0],)).fetchone():
+            con.execute("INSERT INTO news(title,body,date,source,source_url) VALUES(?,?,?,?,?)", item)
+    con.commit()
+    con.close()
+
+init_db()
+
+CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800;900&display=swap');
+:root{--navy:#07172d;--navy2:#0d2544;--red:#e52b38;--paper:#f3f2ee;--ink:#101820;--muted:#68717c;--line:#d9dce0}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,Arial,sans-serif}a{color:inherit;text-decoration:none}img{max-width:100%}
+.topline{background:var(--red);color:white;padding:9px 5.5%;font-size:10px;font-weight:800;letter-spacing:2px;display:flex;justify-content:space-between;gap:12px}
+header{background:var(--navy);color:white;position:sticky;top:0;z-index:50;box-shadow:0 5px 20px #0002}
+.nav{min-height:82px;padding:0 5.5%;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{display:flex;align-items:center;gap:12px;font:900 25px 'Barlow Condensed';letter-spacing:.5px;white-space:nowrap}
+.crest{width:43px;height:48px;background:var(--red);clip-path:polygon(50% 0,100% 12%,92% 72%,50% 100%,8% 72%,0 12%);display:grid;place-items:center;font:900 22px 'Barlow Condensed';color:white}
+.navlinks{display:flex;align-items:center;gap:clamp(12px,2vw,28px);font-size:10px;font-weight:900;letter-spacing:1px}
+.navlinks a{opacity:.8;padding:34px 0;border-bottom:3px solid transparent}.navlinks a:hover,.navlinks a.active{opacity:1;border-color:var(--red)}
+.menu-toggle{display:none;background:none;color:white;border:1px solid #ffffff55;padding:9px 12px}
+.hero{min-height:660px;background:linear-gradient(90deg,#061326f2 0%,#061326a8 48%,#06132620 100%),url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=2200&q=88') center/cover;display:flex;align-items:end;color:white;padding:7% 8%}
+.hero-content{max-width:850px}.eyebrow{color:var(--red);font-size:11px;font-weight:900;letter-spacing:4px;text-transform:uppercase}
+.hero h1{font:900 clamp(78px,14vw,180px)/.77 'Barlow Condensed';letter-spacing:-3px;margin:24px 0;text-transform:uppercase}.hero p{max-width:520px;color:#d7dce3;line-height:1.8;font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:15px;background:var(--red);color:white;padding:16px 23px;font-size:10px;font-weight:900;letter-spacing:1.5px;margin-top:15px;border:0;cursor:pointer}.btn.dark{background:var(--navy)}.btn.outline{background:transparent;border:1px solid #ffffff88}
+.ticker{background:var(--red);color:white;padding:16px 5.5%;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;font:800 18px 'Barlow Condensed';letter-spacing:2px}
+.section{padding:82px 7%}.section.dark{background:var(--navy);color:white}.section.light{background:#e8e7e2}
+.section-head{display:flex;align-items:end;justify-content:space-between;gap:25px;margin-bottom:34px}.section h2,.page-title{font:900 clamp(48px,8vw,90px)/.88 'Barlow Condensed';text-transform:uppercase;margin:12px 0 0;letter-spacing:-1px}.section-intro{color:var(--muted);max-width:560px;line-height:1.8;font-size:13px}.dark .section-intro{color:#b8c2d0}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.card{background:white;padding:27px;min-width:0}.dark .card{background:#102b4c}.card .number{font:800 13px 'Barlow Condensed';color:var(--red);letter-spacing:2px}.card h3{font:800 34px/1 'Barlow Condensed';text-transform:uppercase;margin:35px 0 12px}.card p{color:var(--muted);font-size:13px;line-height:1.8}.dark .card p{color:#b8c2d0}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:7%;align-items:center}.split-photo{min-height:410px;background:linear-gradient(0deg,#06132655,#06132600),url('https://images.unsplash.com/photo-1517466787929-bc90951d0974?auto=format&fit=crop&w=1200&q=85') center/cover}
+.statbar{display:grid;grid-template-columns:repeat(3,1fr);background:var(--navy);color:white}.stat{padding:30px 20px;border-right:1px solid #ffffff22}.stat strong{display:block;font:900 46px 'Barlow Condensed';color:white}.stat span{font-size:10px;letter-spacing:2px;color:#aeb9c8;font-weight:800}
+.player-card{background:var(--navy);color:white;min-height:350px;display:flex;flex-direction:column;justify-content:end;padding:28px;position:relative;overflow:hidden}.player-card:before{content:'DB';position:absolute;right:-10px;top:5px;font:900 180px 'Barlow Condensed';color:#ffffff0b}.player-card h3{font:900 48px/0.9 'Barlow Condensed';margin:18px 0 8px;text-transform:uppercase;position:relative}.player-card p{color:#c4cedb;font-size:12px;position:relative}.tag{display:inline-block;background:var(--red);color:white;padding:7px 10px;font-size:9px;font-weight:900;letter-spacing:1.5px;width:max-content;position:relative}
+.page-hero{background:var(--navy);color:white;padding:75px 7% 65px}.page-hero .page-title{font-size:clamp(62px,10vw,112px);margin-top:18px}.crumb{font-size:10px;letter-spacing:2px;color:#aab7c8;font-weight:800;margin-bottom:20px}
+.news-card{background:white;display:flex;flex-direction:column;min-height:290px}.news-card .news-meta{font-size:10px;color:var(--red);font-weight:900;letter-spacing:1px}.news-card h3{font:800 35px/1 'Barlow Condensed';margin:20px 0 12px;text-transform:uppercase}.news-card p{font-size:13px;line-height:1.8;color:var(--muted);flex:1}.text-link{font-size:10px;font-weight:900;letter-spacing:1px;color:var(--red);margin-top:18px}
+.fixture{background:var(--navy);color:white;padding:24px;display:flex;justify-content:space-between;align-items:center;gap:15px;margin:12px 0}.fixture strong{font:800 27px 'Barlow Condensed';text-transform:uppercase}.fixture span{font-size:11px;color:#b7c2d0;text-align:right}
+.partner-box{background:white;border:1px solid var(--line);padding:35px;min-height:180px;display:flex;flex-direction:column;justify-content:center}.partner-box h3{font:800 34px 'Barlow Condensed';margin:12px 0;text-transform:uppercase}.status{font-size:9px;letter-spacing:1.5px;color:var(--red);font-weight:900}
+.prose{max-width:850px;font-size:14px;line-height:1.9;color:#4d5864}.source{font-size:11px;color:var(--muted);margin-top:22px}
+footer{background:#050f1e;color:white;padding:55px 7% 25px}.footer-top{display:grid;grid-template-columns:2fr 1fr 1fr;gap:35px;padding-bottom:38px;border-bottom:1px solid #ffffff22}.footer-brand{font:900 38px 'Barlow Condensed'}.footer-copy{font-size:12px;line-height:1.8;color:#aab7c8;max-width:380px}.footer-col b{font-size:10px;letter-spacing:2px;color:#e94a54}.footer-col a,.footer-col span{display:block;font-size:12px;color:#c1cad5;margin-top:13px}.footer-bottom{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-top:22px;font-size:10px;color:#91a0b2}.footer-bottom a{color:white;font-weight:800}
+.admin-wrap{max-width:1050px;margin:45px auto;padding:0 20px}.admin-box{background:white;padding:26px;margin:16px 0}.admin-box h3{font:800 30px 'Barlow Condensed';margin:0 0 15px}.admin-box input,.admin-box textarea,.admin-box select{width:100%;padding:13px;margin:6px 0;border:1px solid var(--line);font:13px Inter}.admin-box textarea{min-height:100px}.admin-list{padding:12px 0;border-bottom:1px solid var(--line);font-size:13px;display:flex;justify-content:space-between;gap:15px}.flash{background:#fff0f0;color:#a3131d;padding:12px;margin:12px 0;font-size:12px}
+@media(max-width:800px){.nav{min-height:70px}.menu-toggle{display:block}.navlinks{display:none;position:absolute;top:70px;left:0;right:0;background:var(--navy);padding:18px 6%;flex-direction:column;align-items:flex-start}.navlinks.open{display:flex}.navlinks a{padding:10px 0}.hero{min-height:570px;padding:10% 7%}.grid,.grid.two,.split,.footer-top{grid-template-columns:1fr}.section{padding:60px 6%}.section-head{display:block}.statbar{grid-template-columns:1fr}.stat{border-right:0;border-bottom:1px solid #ffffff22}.fixture{align-items:flex-start;flex-direction:column}.fixture span{text-align:left}.topline{font-size:8px}.brand{font-size:21px}}
+"""
+BASE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07172d"><meta name="description" content="Dharan Bulls FC — the pride of Dharan, Koshi Province. Official club information, squad, news and Nepal Football League updates."><title>{{ title }} | Dharan Bulls FC</title><style>""" + CSS + """</style></head><body>
+<div class="topline"><span>OFFICIAL CLUB WEBSITE · DHARAN, KOSHI, NEPAL</span><span>NAVY · RED · WHITE</span></div>
+<header><nav class="nav"><a class="brand" href="/"><span class="crest">B</span><span>DHARAN BULLS FC</span></a><button class="menu-toggle" onclick="document.querySelector('.navlinks').classList.toggle('open')">MENU ☰</button><div class="navlinks"><a class="{{ 'active' if active=='home' else '' }}" href="/">HOME</a><a class="{{ 'active' if active=='club' else '' }}" href="/club">CLUB</a><a class="{{ 'active' if active=='team' else '' }}" href="/team">TEAM</a><a class="{{ 'active' if active=='matches' else '' }}" href="/matches">MATCHES</a><a class="{{ 'active' if active=='news' else '' }}" href="/news">NEWS</a><a class="{{ 'active' if active=='partners' else '' }}" href="/partners">PARTNERS</a><a href="/admin">ADMIN</a></div></nav></header>
+{{ body|safe }}
+<footer><div class="footer-top"><div><div class="footer-brand">DHARAN BULLS FC</div><p class="footer-copy">One city. One club. One ambition. Representing Dharan and the spirit of Koshi Province on the national football stage.</p><span class="status">NAVY · RED · WHITE</span></div><div class="footer-col"><b>EXPLORE</b><a href="/club">About the Club</a><a href="/team">First Team</a><a href="/matches">Fixtures</a><a href="/news">Club News</a></div><div class="footer-col"><b>OFFICIAL INFORMATION</b><a href="/partners">Partners & Sponsors</a><a href="https://nfl.com.np/clubs/dharan-bulls-fc/" target="_blank" rel="noopener">Nepal Football League ↗</a><span>Digital platform by <strong>UUCC</strong></span></div></div><div class="footer-bottom"><span>© 2026 DHARAN BULLS FC. ALL RIGHTS RESERVED.</span><span>WEBSITE & DIGITAL PLATFORM BY <a href="https://uucc.org.np" target="_blank" rel="noopener">UUCC — UNITED UTILITY & COMPUTING COMPANY</a></span></div></footer></body></html>"""
+
+def page(title, active, body):
+    return render_template_string(BASE, title=title, active=active, body=body)
+
+def rows(query, args=()):
+    con = db()
+    result = con.execute(query, args).fetchall()
+    con.close()
+    return result
+
 @app.get("/")
 def home():
- c=db();p=c.execute("SELECT * FROM players").fetchall();m=c.execute("SELECT * FROM matches ORDER BY id DESC").fetchall();n=c.execute("SELECT * FROM news ORDER BY id DESC").fetchall();c.close()
- b=render_template_string("<section class=hero><div><div class=red>THE PRIDE OF DHARAN</div><h1>FEAR THE<br>HERD.</h1><p>Built on passion. Driven by the city. Ready to fight for every badge, every ball, every moment.</p><a class=btn href=#team>MEET THE BULLS ↗</a></div></section><div class=ticker><span>DHARAN BULLS FC</span><span>UNSTOPPABLE TOGETHER</span><span>THE HERD IS HERE</span></div><section class=section id=club><div class=red>MORE THAN A FOOTBALL CLUB</div><h2>OUR IDENTITY</h2><div class=grid><article class=tile><small>01 / OUR CITY</small><h3>BORN IN DHARAN</h3><p>Representing our people, streets and spirit.</p></article><article class=tile><small>02 / OUR VALUES</small><h3>NEVER BACK DOWN</h3><p>Commitment, courage and respect.</p></article><article class=tile><small>03 / OUR MISSION</small><h3>CHASE GREATNESS</h3><p>Building a club the next generation believes in.</p></article></div></section><section class=section id=team style='background:#e5e3de'><div class=red>THE SQUAD</div><h2>MEET THE HERD</h2><div class=grid>{% for x in p %}<article class=tile><small>PLAYER · #{{x.number}}</small><h3>{{x.name}}</h3><p>{{x.position}}</p></article>{% else %}<article class=tile><h3>SQUAD ANNOUNCEMENT SOON</h3></article>{% endfor %}</div></section><section class=section id=matches><div class=red>ON THE CALENDAR</div><h2>NEXT FIXTURES</h2>{% for x in m %}<div class=fixture><b>DHARAN BULLS VS {{x.opponent}}</b><span>{{x.date}} · {{x.venue}}</span></div>{% else %}<div class=fixture>FIXTURES COMING SOON</div>{% endfor %}</section><section class=section id=news style='background:#e5e3de'><div class=red>FROM THE CLUB</div><h2>LATEST NEWS</h2><div class=stories>{% for x in n %}<article class=tile><h3>{{x.title}}</h3><p>{{x.body}}</p></article>{% else %}<article class=tile><h3>BIG THINGS ARE COMING.</h3><p>Official updates will appear here.</p></article>{% endfor %}</div></section>",p=p,m=m,n=n)
- return render_template_string(T,title="Home",body=b)
-def ok():return bool(session.get("admin"))
-@app.route("/admin",methods=["GET","POST"])
+    players = rows("SELECT * FROM players ORDER BY id")
+    news = rows("SELECT * FROM news ORDER BY id DESC LIMIT 3")
+    body = render_template_string("""
+    <section class="hero"><div class="hero-content"><div class="eyebrow">THE PRIDE OF DHARAN · KOSHI, NEPAL</div><h1>FEAR<br>THE HERD.</h1><p>A new force from eastern Nepal. Rooted in our city, united by our people, and ready for the national stage.</p><a class="btn" href="/club">DISCOVER THE CLUB ↗</a> <a class="btn outline" href="/team">MEET THE TEAM ↗</a></div></section>
+    <div class="ticker"><span>DHARAN BULLS FC</span><span>ONE CITY · ONE CLUB</span><span>THE HERD IS HERE</span></div>
+    <section class="section"><div class="section-head"><div><div class="eyebrow">A NEW CHAPTER BEGINS</div><h2>OUR CLUB.<br>OUR CITY.</h2></div><p class="section-intro">Dharan Bulls FC represents Dharan, Koshi Province, in the inaugural Nepal Football League. A club identity built around pride, courage and togetherness.</p></div><div class="statbar"><div class="stat"><strong>13 FEB</strong><span>NFL SEASON ONE KICK-OFF · 2027</span></div><div class="stat"><strong>KOSHI</strong><span>OUR PROVINCE</span></div><div class="stat"><strong>DBFC</strong><span>OUR BADGE · OUR PRIDE</span></div></div></section>
+    <section class="section dark"><div class="section-head"><div><div class="eyebrow">THE MARQUEE SIGNING</div><h2>ONE OF OUR OWN.</h2></div><a class="btn" href="/team">FULL SQUAD ↗</a></div><div class="grid two"><article class="player-card"><span class="tag">CONFIRMED MARQUEE PLAYER</span><h3>KIRAN<br>CHEMJONG</h3><p>GOALKEEPER · NEPAL</p></article><div class="card"><div class="number">01 / THE FIRST TEAM</div><h3>THE SQUAD STORY STARTS HERE.</h3><p>Kiran Chemjong is confirmed as Dharan Bulls FC's marquee player for the inaugural NFL season. Further squad announcements will be added when officially confirmed.</p><a class="text-link" href="/team">VIEW CONFIRMED PLAYER ↗</a></div></div></section>
+    <section class="section"><div class="section-head"><div><div class="eyebrow">LATEST FROM THE CLUB</div><h2>THE BULLS<br>REPORT.</h2></div><a class="btn dark" href="/news">ALL NEWS ↗</a></div><div class="grid">{% for n in news %}<article class="news-card card"><div class="news-meta">{{n.date}} · OFFICIAL UPDATE</div><h3>{{n.title}}</h3><p>{{n.body}}</p><a class="text-link" href="/news/{{n.id}}">READ STORY ↗</a></article>{% endfor %}</div></section>
+    <section class="section light"><div class="split"><div><div class="eyebrow">THE ROAD TO SEASON ONE</div><h2>THE NEXT<br>CHAPTER.</h2><p class="section-intro">The inaugural Nepal Football League season is scheduled to kick off on 13 February 2027. Fixture details will be published after official confirmation.</p><a class="btn dark" href="/matches">MATCH CENTRE ↗</a></div><div class="split-photo"></div></div></section>
+    """, news=news)
+    return page("Home", "home", body)
+
+@app.get("/club")
+def club():
+    body = """<section class="page-hero"><div class="crumb">HOME / THE CLUB</div><div class="eyebrow">ROOTED IN DHARAN · REPRESENTING KOSHI</div><h1 class="page-title">MORE THAN<br>A FOOTBALL CLUB.</h1></section>
+    <section class="section"><div class="split"><div><div class="eyebrow">OUR IDENTITY</div><h2>BORN FROM<br>OUR CITY.</h2><p class="prose">Dharan Bulls FC is a new franchise from Dharan, Koshi Province, competing in Season One of the Nepal Football League. The club brings the city's football identity to a national stage.</p><p class="prose">Our official club colours are Navy, Red and White — a visual identity that stands for strength, energy and unity.</p></div><div class="split-photo"></div></div></section>
+    <section class="section dark"><div class="eyebrow">OUR COLOURS</div><h2>THE BULLS IDENTITY.</h2><div class="grid"><div class="card"><div style="height:85px;background:#07172d"></div><h3>NAVY</h3><p>Our foundation colour.</p></div><div class="card"><div style="height:85px;background:#e52b38"></div><h3>RED</h3><p>Our energy and determination.</p></div><div class="card"><div style="height:85px;background:#fff"></div><h3>WHITE</h3><p>Our clarity and unity.</p></div></div></section>
+    <section class="section"><div class="eyebrow">FRANCHISE BACKING</div><h2>THE PEOPLE<br>BEHIND THE BID.</h2><p class="prose">Public reporting on the franchise selection identified Himalaya Television Network as the organisation behind the Dharan proposal, with actor Dayahang Rai and former footballer Kendra Limbu also associated with the franchise. This is a summary of reported franchise backing, not a statement of the club's legal corporate structure.</p><p class="source">Source: <a href="https://english.onlinekhabar.com/dharan-birgunj-surkhet-nepal-football-league.html" target="_blank" rel="noopener">OnlineKhabar · 27 November 2026 ↗</a></p></section>"""
+    return page("The Club", "club", body)
+
+@app.get("/team")
+def team():
+    players = rows("SELECT * FROM players ORDER BY id")
+    body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / TEAM</div><div class="eyebrow">THE MEN WHO REPRESENT OUR CITY</div><h1 class="page-title">MEET<br>THE HERD.</h1></section><section class="section"><div class="section-head"><div><div class="eyebrow">CONFIRMED PLAYER ANNOUNCEMENTS</div><h2>FIRST TEAM.</h2></div><p class="section-intro">Only officially confirmed player information is shown. More players will be added as the club announces its squad.</p></div><div class="grid">{% for p in players %}<article class="player-card"><span class="tag">{% if p.note %}MARQUEE PLAYER{% else %}FIRST TEAM{% endif %}</span><h3>{{p.name}}</h3><p>{{p.position or 'Position to be confirmed'}} · {{p.number if p.number and p.number != '—' else 'NUMBER TBA'}}</p><p>{{p.note}}</p></article>{% else %}<div class="card"><h3>PLAYER ANNOUNCEMENTS SOON</h3></div>{% endfor %}</div></section>""", players=players)
+    return page("First Team", "team", body)
+
+@app.get("/matches")
+def matches():
+    fixtures = rows("SELECT * FROM matches ORDER BY id")
+    body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / MATCH CENTRE</div><div class="eyebrow">THE ROAD TO GLORY</div><h1 class="page-title">MATCH<br>CENTRE.</h1></section><section class="section"><div class="eyebrow">NEPAL FOOTBALL LEAGUE · SEASON ONE</div><h2>FIXTURES & RESULTS.</h2><p class="section-intro">Season One is scheduled to kick off on 13 February 2027. Specific Dharan Bulls fixtures, venues and kick-off times will appear here once officially released.</p><div class="fixture"><strong>SEASON ONE KICK-OFF</strong><span>13 FEBRUARY 2027 · NEPAL FOOTBALL LEAGUE</span></div>{% for m in fixtures %}<div class="fixture"><strong>DHARAN BULLS VS {{m.opponent}}</strong><span>{{m.date}} · {{m.venue}}</span></div>{% endfor %}</section>""", fixtures=fixtures)
+    return page("Match Centre", "matches", body)
+
+@app.get("/news")
+def news():
+    items = rows("SELECT * FROM news ORDER BY id DESC")
+    body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / NEWS</div><div class="eyebrow">THE LATEST FROM THE HERD</div><h1 class="page-title">CLUB<br>NEWS.</h1></section><section class="section"><div class="grid">{% for n in items %}<article class="news-card card"><div class="news-meta">{{n.date}} · {{n.source or 'CLUB UPDATE'}}</div><h3>{{n.title}}</h3><p>{{n.body}}</p><a class="text-link" href="/news/{{n.id}}">READ STORY ↗</a></article>{% else %}<div class="card"><h3>NEWS COMING SOON</h3></div>{% endfor %}</div></section>""", items=items)
+    return page("News", "news", body)
+
+@app.get("/news/<int:item_id>")
+def news_detail(item_id):
+    item = rows("SELECT * FROM news WHERE id=?", (item_id,))
+    if not item:
+        abort(404)
+    n = item[0]
+    body = render_template_string("""<section class="page-hero"><div class="crumb"><a href="/news">NEWS</a> / STORY</div><div class="eyebrow">{{n.date}} · {{n.source}}</div><h1 class="page-title">{{n.title}}</h1></section><section class="section"><p class="prose">{{n.body}}</p>{% if n.source_url %}<p class="source">Original report: <a href="{{n.source_url}}" target="_blank" rel="noopener">{{n.source}} ↗</a></p>{% endif %}<a class="btn dark" href="/news">BACK TO NEWS ↗</a></section>""", n=n)
+    return page(n["title"], "news", body)
+
+@app.get("/partners")
+def partners():
+    sponsors = rows("SELECT * FROM sponsors ORDER BY id")
+    body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / PARTNERS</div><div class="eyebrow">BUILDING THE FUTURE TOGETHER</div><h1 class="page-title">OUR<br>PARTNERS.</h1></section><section class="section"><div class="eyebrow">CLUB COMMERCIAL PARTNERS</div><h2>BACK THE BULLS.</h2><p class="section-intro">Official Dharan Bulls FC club sponsors will be listed here after confirmation. We do not display unconfirmed sponsor names or logos.</p><div class="grid">{% for s in sponsors %}<div class="partner-box"><span class="status">{{s.tier}}</span><h3>{{s.name}}</h3>{% if s.website %}<a class="text-link" href="{{s.website}}" target="_blank" rel="noopener">VISIT PARTNER ↗</a>{% endif %}</div>{% else %}<div class="partner-box"><span class="status">SPONSOR ANNOUNCEMENTS PENDING</span><h3>YOUR BRAND<br>COULD BE HERE.</h3><p class="prose">Club sponsor details will be published after official confirmation.</p></div>{% endfor %}</div></section><section class="section dark"><div class="eyebrow">LEAGUE-LEVEL PARTNERSHIP · NOT A CLUB SPONSOR LISTING</div><h2>NEPAL FOOTBALL LEAGUE.</h2><p class="section-intro">Xtreme Energy Drink has been reported as the Nepal Football League title sponsor. This is a league-level partnership and is not presented as a Dharan Bulls FC club sponsorship.</p><p class="source"><a href="https://kathmandupost.com/sports/2026/12/07/nepal-s-new-football-league-scores-a-billion-rupee-deal" target="_blank" rel="noopener">The Kathmandu Post · 7 December 2026 ↗</a></p></section>""", sponsors=sponsors)
+    return page("Partners", "partners", body)
+
+def is_admin():
+    return bool(session.get("admin"))
+
+@app.route("/admin", methods=["GET", "POST"])
 def admin():
- if request.method=="POST":
-  c=db();x=c.execute("SELECT * FROM admins WHERE username=?",(request.form.get("username"),)).fetchone();c.close()
-  if x and check_password_hash(x["password"],request.form.get("password","")):session["admin"]=x["username"];return redirect("/admin/dashboard")
-  flash("Incorrect login details")
- b=render_template_string("<section class=admin><div class=red>SECURE ACCESS</div><h2>CLUB ADMIN</h2><form class=panel method=post><h3>Sign in</h3>{% for x in get_flashed_messages() %}<p>{{x}}</p>{% endfor %}<input name=username placeholder='Admin email' required><input name=password type=password placeholder=Password required><button>LOGIN →</button></form></section>")
- return render_template_string(T,title="Admin",body=b)
-@app.route("/admin/dashboard")
+    if request.method == "POST":
+        user = request.form.get("username", "")
+        con = db()
+        record = con.execute("SELECT * FROM admins WHERE username=?", (user,)).fetchone()
+        con.close()
+        if record and check_password_hash(record["password"], request.form.get("password", "")):
+            session["admin"] = record["username"]
+            return redirect("/admin/dashboard")
+        flash("Incorrect username or password.")
+    body = render_template_string("""<section class="page-hero"><div class="eyebrow">RESTRICTED ACCESS</div><h1 class="page-title">CLUB<br>ADMIN.</h1></section><div class="admin-wrap"><form class="admin-box" method="post"><h3>Sign in</h3>{% for msg in get_flashed_messages() %}<div class="flash">{{msg}}</div>{% endfor %}<input name="username" placeholder="Admin username" required><input name="password" type="password" placeholder="Password" required><button class="btn">LOGIN ↗</button></form></div>""")
+    return page("Admin Login", "", body)
+
+@app.get("/admin/dashboard")
 def dashboard():
- if not ok():return redirect("/admin")
- b=render_template_string("<section class=admin><a class=btn href=/admin/logout>LOG OUT</a><h2>CLUB DASHBOARD</h2><form class=panel method=post action=/admin/player><h3>Add player</h3><input name=name placeholder='Player name' required><input name=position placeholder=Position><input name=number placeholder=Number><button>ADD PLAYER</button></form><form class=panel method=post action=/admin/match><h3>Add fixture</h3><input name=opponent placeholder=Opponent required><input name=date placeholder='Date / time'><input name=venue placeholder=Venue><button>ADD MATCH</button></form><form class=panel method=post action=/admin/news><h3>Publish news</h3><input name=title placeholder=Headline required><textarea name=body placeholder=Content></textarea><button>PUBLISH</button></form></section>")
- return render_template_string(T,title="Dashboard",body=b)
+    if not is_admin():
+        return redirect("/admin")
+    players = rows("SELECT * FROM players ORDER BY id DESC")
+    news_items = rows("SELECT * FROM news ORDER BY id DESC")
+    sponsors = rows("SELECT * FROM sponsors ORDER BY id DESC")
+    body = render_template_string("""<section class="page-hero"><div class="eyebrow">CONTENT MANAGEMENT</div><h1 class="page-title">CLUB<br>DASHBOARD.</h1><a class="btn" href="/admin/logout">LOG OUT ↗</a></section><div class="admin-wrap">
+    <form class="admin-box" method="post" action="/admin/player"><h3>Add confirmed player</h3><input name="name" placeholder="Player name" required><input name="position" placeholder="Position"><input name="number" placeholder="Shirt number"><input name="note" placeholder="Marquee / player note"><button class="btn">ADD PLAYER</button></form>
+    <form class="admin-box" method="post" action="/admin/news"><h3>Publish club news</h3><input name="title" placeholder="Headline" required><textarea name="body" placeholder="News content" required></textarea><input name="date" placeholder="Date"><input name="source" placeholder="Source / Club announcement"><input name="source_url" placeholder="Source URL"><button class="btn">PUBLISH NEWS</button></form>
+    <form class="admin-box" method="post" action="/admin/sponsor"><h3>Add confirmed club sponsor</h3><input name="name" placeholder="Sponsor / partner name" required><input name="tier" placeholder="Sponsorship category"><input name="website" placeholder="Website URL"><input name="logo" placeholder="Logo image URL (optional)"><button class="btn">ADD PARTNER</button></form>
+    <form class="admin-box" method="post" action="/admin/match"><h3>Add confirmed fixture</h3><input name="opponent" placeholder="Opponent" required><input name="date" placeholder="Date / kick-off time"><input name="venue" placeholder="Venue"><button class="btn">ADD FIXTURE</button></form>
+    <div class="admin-box"><h3>Current players</h3>{% for p in players %}<div class="admin-list"><span>{{p.name}} · {{p.position}}</span><form method="post" action="/admin/delete/player/{{p.id}}"><button>DELETE</button></form></div>{% endfor %}</div>
+    <div class="admin-box"><h3>Published news</h3>{% for n in news %}<div class="admin-list"><span>{{n.title}}</span><form method="post" action="/admin/delete/news/{{n.id}}"><button>DELETE</button></form></div>{% endfor %}</div>
+    <div class="admin-box"><h3>Club partners</h3>{% for s in sponsors %}<div class="admin-list"><span>{{s.name}} · {{s.tier}}</span><form method="post" action="/admin/delete/sponsor/{{s.id}}"><button>DELETE</button></form></div>{% endfor %}</div>
+    </div>""", players=players, news=news_items, sponsors=sponsors)
+    return page("Admin Dashboard", "", body)
+
 @app.post("/admin/<kind>")
-def add(kind):
- if not ok():return redirect("/admin")
- c=db()
- if kind=="player":c.execute("INSERT INTO players(name,position,number) VALUES(?,?,?)",(request.form["name"],request.form.get("position"),request.form.get("number")))
- elif kind=="match":c.execute("INSERT INTO matches(opponent,date,venue) VALUES(?,?,?)",(request.form["opponent"],request.form.get("date"),request.form.get("venue")))
- elif kind=="news":c.execute("INSERT INTO news(title,body) VALUES(?,?)",(request.form["title"],request.form.get("body")))
- c.commit();c.close();return redirect("/admin/dashboard")
+def add_content(kind):
+    if not is_admin():
+        return redirect("/admin")
+    con = db()
+    if kind == "player":
+        con.execute("INSERT INTO players(name,position,number,note) VALUES(?,?,?,?)",
+                    (request.form["name"], request.form.get("position",""), request.form.get("number",""), request.form.get("note","")))
+    elif kind == "news":
+        con.execute("INSERT INTO news(title,body,date,source,source_url) VALUES(?,?,?,?,?)",
+                    (request.form["title"], request.form["body"], request.form.get("date",""), request.form.get("source","Club update"), request.form.get("source_url","")))
+    elif kind == "sponsor":
+        con.execute("INSERT INTO sponsors(name,tier,website,logo) VALUES(?,?,?,?)",
+                    (request.form["name"], request.form.get("tier","Partner"), request.form.get("website",""), request.form.get("logo","")))
+    elif kind == "match":
+        con.execute("INSERT INTO matches(opponent,date,venue) VALUES(?,?,?)",
+                    (request.form["opponent"], request.form.get("date",""), request.form.get("venue","")))
+    else:
+        con.close()
+        abort(404)
+    con.commit()
+    con.close()
+    return redirect("/admin/dashboard")
+
+@app.post("/admin/delete/<kind>/<int:item_id>")
+def delete_content(kind, item_id):
+    if not is_admin():
+        return redirect("/admin")
+    table = {"player":"players", "news":"news", "sponsor":"sponsors"}.get(kind)
+    if not table:
+        abort(404)
+    con = db()
+    con.execute("DELETE FROM " + table + " WHERE id=?", (item_id,))
+    con.commit()
+    con.close()
+    return redirect("/admin/dashboard")
+
 @app.get("/admin/logout")
-def logout():session.clear();return redirect("/admin")
+def logout():
+    session.clear()
+    return redirect("/admin")
+
 @app.get("/api/health")
-def health():return {"status":"ok"}
-if __name__=="__main__":app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)))
+def health():
+    return {"status":"ok", "club":"Dharan Bulls FC"}
+
+@app.errorhandler(404)
+def not_found(error):
+    return page("Page Not Found", "", '<section class="page-hero"><div class="eyebrow">404 · NOT FOUND</div><h1 class="page-title">WRONG<br>TURN.</h1><a class="btn" href="/">BACK HOME ↗</a></section>'), 404
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)))
