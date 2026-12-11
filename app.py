@@ -183,8 +183,8 @@ def home():
     <section class="section nfl-countdown-feature" style="position:relative;overflow:hidden;background:#07172d;color:#fff;padding:clamp(38px,7vw,82px) clamp(20px,5vw,64px);margin:0">
       <div style="position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 85% 15%,#e52b383d,transparent 35%),linear-gradient(115deg,transparent 50%,#ffffff08 50%)"></div>
       <div style="position:relative;max-width:1100px;margin:auto;text-align:center">
-        <div style="font:900 11px Inter,sans-serif;letter-spacing:4px;color:#ff5360">EXTREME NEPAL FOOTBALL LEAGUE · SEASON ONE</div>
-        <h2 style="font:900 clamp(42px,8vw,90px)/.92 'Barlow Condensed',sans-serif;letter-spacing:-1px;margin:18px 0 12px;color:#fff">THE COUNTDOWN<br><span style="color:#e52b38">TO KICK-OFF.</span></h2>
+        <div style="font:900 clamp(22px,4vw,38px)/1.05 'Barlow Condensed',sans-serif;letter-spacing:2px;color:#ff5360">EXTREME NEPAL FOOTBALL LEAGUE · SEASON ONE</div>
+        <h2 style="font:900 clamp(28px,4.5vw,48px)/1 'Barlow Condensed',sans-serif;letter-spacing:0;margin:12px 0 24px;color:#fff">THE COUNTDOWN TO KICK-OFF.</h2>
         <p style="font:600 12px Inter,sans-serif;letter-spacing:2px;color:#c4ceda;margin:0 0 28px">EXTREME NEPAL FOOTBALL LEAGUE · 13 FEBRUARY 2027</p>
         <div class="countdown" data-countdown="2027-02-13T00:00:00+05:45" style="max-width:850px;margin:0 auto 25px;gap:clamp(7px,2vw,16px)">
           <div style="border:1px solid #ffffff24;background:#ffffff0d;padding:clamp(15px,3vw,28px) 8px"><strong data-days style="color:#fff">---</strong><span style="color:#ff5360">DAYS</span></div>
