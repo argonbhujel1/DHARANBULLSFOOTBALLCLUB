@@ -295,7 +295,7 @@ def dashboard():
     matches = rows("SELECT * FROM matches ORDER BY id DESC")
     auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
     auction = auction_rows[0] if auction_rows else None
-    body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a class="active" href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#auction">Auction</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/section/museum">Digital Museum</a><a href="/admin/section/legends">Hall of Fame</a><a href="/admin/section/all-time-xi">All-Time XI</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/dashboard#settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard">
+    body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a href="/admin/dashboard">Dashboard</a><a href="/admin/manage/players">Players</a><a href="/admin/manage/news">News</a><a href="/admin/manage/matches">Matches</a><a href="/admin/manage/league">League Table</a><a href="/admin/manage/auction">Auction</a><a href="/admin/manage/sponsors">Sponsors</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard">
       <div class="settings-top"><div><div class="settings-kicker">DHARAN BULLS FC</div><h1>Control Centre</h1><p>Manage your club website from one simple place.</p></div><a class="settings-logout" href="/admin/logout">Log out ↗</a></div>
       <div class="settings-summary"><div><strong>{{players|length}}</strong><span>PLAYERS</span></div><div><strong>{{news|length}}</strong><span>NEWS POSTS</span></div><div><strong>{{sponsors|length}}</strong><span>PARTNERS</span></div><div><strong>{{standings|length}}</strong><span>LEAGUE CLUBS</span></div></div>
       {% for msg in get_flashed_messages() %}<div class="flash">{{msg}}</div>{% endfor %}
@@ -310,6 +310,30 @@ def dashboard():
       </div><div class="settings-footer">DHARAN BULLS FC · WEBSITE CONTROL CENTRE<br><span>Technology by UUCC</span></div></div></main></div>
       <script>document.querySelectorAll(".bulls-admin-sidebar a[href^=\"#\"]").forEach(function(a){a.addEventListener("click",function(e){var target=document.querySelector(a.getAttribute("href"));if(!target){e.preventDefault();var name=a.getAttribute("data-module");if(name){alert(name+" module is not connected yet.");}return;}document.querySelectorAll(".bulls-admin-sidebar a").forEach(function(x){x.classList.remove("active");});a.classList.add("active");});});</script>""", players=players, news=news_items, sponsors=sponsors, standings=standings, auction=auction, matches=matches)
     return page("Admin Dashboard", "", body)
+
+@app.route("/admin/manage/<kind>", methods=["GET"])
+def admin_manage(kind):
+    if not is_admin():
+        return redirect("/admin")
+    configs = {
+        "players": ("Players", "Manage the confirmed Dharan Bulls squad.", "players", ["name","position","number","note"], "/admin/player"),
+        "news": ("News", "Publish and manage official club updates.", "news", ["title","body","date","source","source_url"], "/admin/news"),
+        "matches": ("Matches", "Manage upcoming fixtures and match venues.", "matches", ["opponent","date","venue"], "/admin/match"),
+        "league": ("League Table", "Update NFL club standings.", "standings", ["team","played","won","drawn","lost","gf","ga","points"], "/admin/standing"),
+        "sponsors": ("Sponsors", "Manage confirmed club partners.", "sponsors", ["name","tier","website","logo"], "/admin/sponsor")
+    }
+    if kind == "auction":
+        rows_data = rows("SELECT * FROM auction_settings WHERE id=1")
+        auction = rows_data[0] if rows_data else None
+        body = render_template_string("""<h1>Auction</h1><p>Set the public player auction countdown.</p><form method="post" action="/admin/auction" class="admin-module-card"><label>Countdown title</label><input name="title" value="{{a.title if a else 'PLAYER AUCTION'}}"><label>Auction date and time (Nepal time)</label><input type="datetime-local" name="deadline" value="{{a.deadline if a else ''}}" required><button class="settings-save">Save auction countdown</button></form>""",a=auction)
+        return admin_section_page("Auction",body)
+    if kind not in configs:
+        abort(404)
+    title,desc,table,cols,post_url=configs[kind]
+    items=rows("SELECT * FROM "+table+" ORDER BY id DESC")
+    fields = [{"name":c,"label":c.replace("_"," ").title(),"value_type":"number" if c in ["played","won","drawn","lost","gf","ga","points"] else ("url" if c in ["website","logo","source_url"] else "text")} for c in cols]
+    body=render_template_string("""<div class="admin-manage-head"><h1>{{title}}</h1><p>{{desc}}</p></div><section class="admin-module-card"><h3>Add {{title}}</h3><form method="post" action="{{post_url}}">{% for f in fields %}<label>{{f.label}}</label>{% if f.name=='body' %}<textarea name="{{f.name}}" required></textarea>{% else %}<input name="{{f.name}}" type="{{f.value_type}}" {% if f.name in ['name','title','team','opponent'] %}required{% endif %}>{% endif %}{% endfor %}<button class="settings-save">＋ Add {{title}}</button></form></section><div class="admin-module-list"><h3>{{title}} <span>{{items|length}} records</span></h3>{% for item in items %}<article><div><b>{% if kind=='matches' %}vs {% endif %}{{item[cols[0]]}}</b><p>{% for c in cols[1:] %}{% if item[c] %}{{c.replace('_',' ').title()}}: {{item[c]}}{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p></div><a class="settings-edit-link" href="/admin/edit/{{edit_kind}}/{{item.id}}">Edit</a><form method="post" action="/admin/delete/{{edit_kind}}/{{item.id}}" onsubmit="return confirm('Remove this item?')"><button class="settings-delete">Remove</button></form></article>{% else %}<p>No {{title|lower}} added yet.</p>{% endfor %}</div>""",title=title,desc=desc,fields=fields,items=items,cols=cols,post_url=post_url,kind=kind,edit_kind={"players":"player","news":"news","matches":"match","league":"standing","sponsors":"sponsor"}[kind])
+    return admin_section_page(title,body)
 
 @app.route("/admin/section/<module>", methods=["GET", "POST"])
 def admin_section(module):
@@ -410,7 +434,7 @@ def edit_admin_module(module, item_id):
     return admin_section_page("Edit " + title, body)
 
 def admin_section_page(title, body):
-    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar"><a href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#auction">Auction</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/section/museum">Digital Museum</a><a href="/admin/section/legends">Hall of Fame</a><a href="/admin/section/all-time-xi">All-Time XI</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
+    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" ><a href="/admin/dashboard">Dashboard</a><a href="/admin/manage/players">Players</a><a href="/admin/manage/news">News</a><a href="/admin/manage/matches">Matches</a><a href="/admin/manage/league">League Table</a><a href="/admin/manage/auction">Auction</a><a href="/admin/manage/sponsors">Sponsors</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
     return page(title + " · Admin", "", shell)
 
 @app.post("/admin/section/<module>/delete/<int:item_id>")
@@ -458,7 +482,7 @@ def add_content(kind):
         abort(404)
     con.commit()
     con.close()
-    return redirect("/admin")
+    return redirect("/admin/manage/" + {"player":"players","news":"news","sponsor":"sponsors","match":"matches","standing":"league","auction":"auction"}.get(kind,"dashboard"))
 
 @app.route("/admin/edit/<kind>/<int:item_id>", methods=["GET", "POST"])
 def edit_content(kind, item_id):
@@ -483,7 +507,7 @@ def edit_content(kind, item_id):
         con.execute("UPDATE " + table + " SET " + assignments + " WHERE id=?", values + [item_id])
         con.commit()
         con.close()
-        return redirect("/admin")
+        return redirect("/admin/manage/" + {"player":"players","news":"news","sponsor":"sponsors","match":"matches","standing":"league"}.get(kind,"dashboard"))
     item = con.execute("SELECT * FROM " + table + " WHERE id=?", (item_id,)).fetchone()
     con.close()
     if not item:
@@ -504,7 +528,7 @@ def delete_content(kind, item_id):
     con.execute("DELETE FROM " + table + " WHERE id=?", (item_id,))
     con.commit()
     con.close()
-    return redirect("/admin")
+    return redirect("/admin/manage/" + {"player":"players", "news":"news", "sponsor":"sponsors", "standing":"league", "match":"matches"}.get(kind,"dashboard"))
 
 @app.get("/admin/logout")
 def logout():
