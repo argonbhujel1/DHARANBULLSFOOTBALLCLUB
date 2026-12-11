@@ -1,5 +1,7 @@
 import os
 import sqlite3
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from flask import Flask, request, session, redirect, url_for, render_template_string, flash, abort
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -20,7 +22,10 @@ def init_db():
     CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY AUTOINCREMENT, opponent TEXT, date TEXT, venue TEXT);
     CREATE TABLE IF NOT EXISTS news(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, date TEXT DEFAULT '', source TEXT DEFAULT '', source_url TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS sponsors(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, tier TEXT DEFAULT 'Partner', website TEXT DEFAULT '', logo TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS standings(id INTEGER PRIMARY KEY AUTOINCREMENT, team TEXT UNIQUE, played INTEGER DEFAULT 0, won INTEGER DEFAULT 0, drawn INTEGER DEFAULT 0, lost INTEGER DEFAULT 0, gf INTEGER DEFAULT 0, ga INTEGER DEFAULT 0, points INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS auction_settings(id INTEGER PRIMARY KEY CHECK(id=1), title TEXT DEFAULT 'PLAYER AUCTION', deadline TEXT DEFAULT '');
     """)
+    con.execute("INSERT OR IGNORE INTO auction_settings(id,title,deadline) VALUES(1,'PLAYER AUCTION','')")
     if not con.execute("SELECT 1 FROM admins LIMIT 1").fetchone():
         con.execute("INSERT INTO admins VALUES(?,?)", (
             os.getenv("ADMIN_USER", "admin@dharanbulls"),
@@ -86,6 +91,7 @@ header{background:var(--navy);color:white;position:sticky;top:0;z-index:50;box-s
 .page-hero{background:var(--navy);color:white;padding:75px 7% 65px}.page-hero .page-title{font-size:clamp(62px,10vw,112px);margin-top:18px}.crumb{font-size:10px;letter-spacing:2px;color:#aab7c8;font-weight:800;margin-bottom:20px}
 .news-card{background:white;display:flex;flex-direction:column;min-height:290px}.news-card .news-meta{font-size:10px;color:var(--red);font-weight:900;letter-spacing:1px}.news-card h3{font:800 35px/1 'Barlow Condensed';margin:20px 0 12px;text-transform:uppercase}.news-card p{font-size:13px;line-height:1.8;color:var(--muted);flex:1}.text-link{font-size:10px;font-weight:900;letter-spacing:1px;color:var(--red);margin-top:18px}
 .fixture{background:var(--navy);color:white;padding:24px;display:flex;justify-content:space-between;align-items:center;gap:15px;margin:12px 0}.fixture strong{font:800 27px 'Barlow Condensed';text-transform:uppercase}.fixture span{font-size:11px;color:#b7c2d0;text-align:right}
+.countdown{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:28px 0 45px}.countdown>div{background:var(--navy);color:white;padding:25px 12px;text-align:center}.countdown strong{display:block;font:900 clamp(36px,6vw,68px)/1 'Barlow Condensed';color:white}.countdown span{display:block;font-size:9px;letter-spacing:2px;color:#b7c2d0;font-weight:900;margin-top:8px}.auction-panel{background:#e8e7e2;padding:35px;margin:50px 0}.auction-panel .countdown>div{background:var(--red)}.table-wrap{overflow-x:auto;margin-top:22px}.league-table{width:100%;border-collapse:collapse;background:white;min-width:650px}.league-table th{background:var(--navy);color:white;text-align:center;padding:16px 12px;font-size:10px;letter-spacing:1px}.league-table td{padding:16px 12px;text-align:center;border-bottom:1px solid var(--line);font-size:12px}.league-table .team-name{text-align:left;font-weight:800}.league-table tr:first-child td{background:#f9e8e8}.empty-table{background:white;padding:25px;margin-top:20px;font-size:11px;letter-spacing:1px;font-weight:800;color:var(--muted);line-height:1.8}.countdown-ended{grid-column:1/-1;font:900 32px 'Barlow Condensed';letter-spacing:1px}
 .partner-box{background:white;border:1px solid var(--line);padding:35px;min-height:180px;display:flex;flex-direction:column;justify-content:center}.partner-box h3{font:800 34px 'Barlow Condensed';margin:12px 0;text-transform:uppercase}.status{font-size:9px;letter-spacing:1.5px;color:var(--red);font-weight:900}
 .prose{max-width:850px;font-size:14px;line-height:1.9;color:#4d5864}.source{font-size:11px;color:var(--muted);margin-top:22px}
 footer{background:#050f1e;color:white;padding:55px 7% 25px}.footer-top{display:grid;grid-template-columns:2fr 1fr 1fr;gap:35px;padding-bottom:38px;border-bottom:1px solid #ffffff22}.footer-brand{font:900 38px 'Barlow Condensed'}.footer-copy{font-size:12px;line-height:1.8;color:#aab7c8;max-width:380px}.footer-col b{font-size:10px;letter-spacing:2px;color:#e94a54}.footer-col a,.footer-col span{display:block;font-size:12px;color:#c1cad5;margin-top:13px}.footer-bottom{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-top:22px;font-size:10px;color:#91a0b2}.footer-bottom a{color:white;font-weight:800}
@@ -138,7 +144,21 @@ def team():
 @app.get("/matches")
 def matches():
     fixtures = rows("SELECT * FROM matches ORDER BY id")
-    body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / MATCH CENTRE</div><div class="eyebrow">THE ROAD TO GLORY</div><h1 class="page-title">MATCH<br>CENTRE.</h1></section><section class="section"><div class="eyebrow">NEPAL FOOTBALL LEAGUE · SEASON ONE</div><h2>FIXTURES & RESULTS.</h2><p class="section-intro">Season One is scheduled to kick off on 13 February 2027. Specific Dharan Bulls fixtures, venues and kick-off times will appear here once officially released.</p><div class="fixture"><strong>SEASON ONE KICK-OFF</strong><span>13 FEBRUARY 2027 · NEPAL FOOTBALL LEAGUE</span></div>{% for m in fixtures %}<div class="fixture"><strong>DHARAN BULLS VS {{m.opponent}}</strong><span>{{m.date}} · {{m.venue}}</span></div>{% endfor %}</section>""", fixtures=fixtures)
+    table = rows("SELECT * FROM standings ORDER BY points DESC, (gf-ga) DESC, gf DESC, team ASC")
+    auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
+    auction = auction_rows[0] if auction_rows else None
+    auction_live = False
+    if auction and auction["deadline"]:
+        try:
+            auction_live = datetime.strptime(auction["deadline"], "%Y-%m-%dT%H:%M").replace(tzinfo=ZoneInfo("Asia/Kathmandu")) > datetime.now(ZoneInfo("Asia/Kathmandu"))
+        except ValueError:
+            auction_live = False
+    body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / MATCH CENTRE</div><div class="eyebrow">THE ROAD TO GLORY</div><h1 class="page-title">MATCH<br>CENTRE.</h1></section>
+    <section class="section"><div class="eyebrow">NEPAL FOOTBALL LEAGUE · SEASON ONE</div><h2>SEASON COUNTDOWN.</h2><p class="section-intro">The inaugural season is scheduled to kick off on 13 February 2027.</p><div class="countdown" data-countdown="2027-02-13T00:00:00+05:45"><div><strong data-days>---</strong><span>DAYS</span></div><div><strong data-hours>--</strong><span>HOURS</span></div><div><strong data-minutes>--</strong><span>MINUTES</span></div><div><strong data-seconds>--</strong><span>SECONDS</span></div></div>
+    {% if auction_live %}<div class="auction-panel" id="auction-countdown"><div class="eyebrow">THE PLAYER AUCTION</div><h2>{{auction.title}}</h2><p class="section-intro">Countdown to the scheduled auction closing time.</p><div class="countdown" data-countdown="{{auction.deadline}}"><div><strong data-days>---</strong><span>DAYS</span></div><div><strong data-hours>--</strong><span>HOURS</span></div><div><strong data-minutes>--</strong><span>MINUTES</span></div><div><strong data-seconds>--</strong><span>SECONDS</span></div></div></div>{% endif %}
+    <div class="section-head" style="margin-top:60px"><div><div class="eyebrow">NEPAL FOOTBALL LEAGUE</div><h2>LEAGUE TABLE.</h2></div></div>{% if table %}<div class="table-wrap"><table class="league-table"><thead><tr><th>#</th><th>CLUB</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>{% for t in table %}<tr><td>{{loop.index}}</td><td class="team-name">{{t.team}}</td><td>{{t.played}}</td><td>{{t.won}}</td><td>{{t.drawn}}</td><td>{{t.lost}}</td><td>{{t.gf}}</td><td>{{t.ga}}</td><td>{{t.gf-t.ga}}</td><td><b>{{t.points}}</b></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-table">OFFICIAL LEAGUE STANDINGS NOT PUBLISHED YET. TABLE WILL UPDATE WHEN VERIFIED RESULTS ARE ENTERED.</div>{% endif %}
+    <div class="section-head" style="margin-top:65px"><div><div class="eyebrow">MATCH SCHEDULE</div><h2>FIXTURES & RESULTS.</h2></div></div><p class="section-intro">Specific Dharan Bulls fixtures, venues and kick-off times will appear here after official release.</p>{% for m in fixtures %}<div class="fixture"><strong>DHARAN BULLS VS {{m.opponent}}</strong><span>{{m.date}} · {{m.venue}}</span></div>{% else %}<div class="empty-table">FIXTURES WILL BE ANNOUNCED OFFICIALLY.</div>{% endfor %}</section>
+    <script>(function(){function tick(){document.querySelectorAll('[data-countdown]').forEach(function(box){var end=new Date(box.dataset.countdown).getTime(),left=end-Date.now();if(left<=0){if(box.closest('#auction-countdown')){box.closest('#auction-countdown').remove();}else{box.innerHTML='<div class="countdown-ended">SEASON ONE HAS KICKED OFF</div>';}return;}var d=Math.floor(left/86400000),h=Math.floor(left%86400000/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);box.querySelector('[data-days]').textContent=d;box.querySelector('[data-hours]').textContent=String(h).padStart(2,'0');box.querySelector('[data-minutes]').textContent=String(m).padStart(2,'0');box.querySelector('[data-seconds]').textContent=String(s).padStart(2,'0');});}tick();setInterval(tick,1000);})();</script>""", fixtures=fixtures, table=table, auction=auction, auction_live=auction_live)
     return page("Match Centre", "matches", body)
 
 @app.get("/news")
