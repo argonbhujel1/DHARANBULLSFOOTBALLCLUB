@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: dharan-bulls-fc
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_USER
+        value: admin@dharanbulls
+      - key: ADMIN_PASSWORD
+        sync: false
