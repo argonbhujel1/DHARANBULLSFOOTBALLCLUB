@@ -26,6 +26,16 @@ def init_db():
             os.getenv("ADMIN_USER", "admin@dharanbulls"),
             generate_password_hash(os.getenv("ADMIN_PASSWORD", "bullsadmin@123"))
         ))
+    # Safe schema upgrades for databases created by the earlier single-page version.
+    migrations = {
+        "players": {"note": "TEXT DEFAULT ''"},
+        "news": {"date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"}
+    }
+    for table, columns in migrations.items():
+        existing = {row["name"] for row in con.execute("PRAGMA table_info(" + table + ")").fetchall()}
+        for column, definition in columns.items():
+            if column not in existing:
+                con.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition)
     # Confirmed marquee signing. Do not seed an unconfirmed full squad.
     if not con.execute("SELECT 1 FROM players WHERE name = ?", ("Kiran Chemjong",)).fetchone():
         con.execute("INSERT INTO players(name, position, number, note) VALUES(?,?,?,?)",
