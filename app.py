@@ -206,15 +206,21 @@ def dashboard():
     players = rows("SELECT * FROM players ORDER BY id DESC")
     news_items = rows("SELECT * FROM news ORDER BY id DESC")
     sponsors = rows("SELECT * FROM sponsors ORDER BY id DESC")
+    standings = rows("SELECT * FROM standings ORDER BY points DESC, (gf-ga) DESC, gf DESC, team ASC")
+    auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
+    auction = auction_rows[0] if auction_rows else None
     body = render_template_string("""<section class="page-hero"><div class="eyebrow">CONTENT MANAGEMENT</div><h1 class="page-title">CLUB<br>DASHBOARD.</h1><a class="btn" href="/admin/logout">LOG OUT ↗</a></section><div class="admin-wrap">
     <form class="admin-box" method="post" action="/admin/player"><h3>Add confirmed player</h3><input name="name" placeholder="Player name" required><input name="position" placeholder="Position"><input name="number" placeholder="Shirt number"><input name="note" placeholder="Marquee / player note"><button class="btn">ADD PLAYER</button></form>
     <form class="admin-box" method="post" action="/admin/news"><h3>Publish club news</h3><input name="title" placeholder="Headline" required><textarea name="body" placeholder="News content" required></textarea><input name="date" placeholder="Date"><input name="source" placeholder="Source / Club announcement"><input name="source_url" placeholder="Source URL"><button class="btn">PUBLISH NEWS</button></form>
     <form class="admin-box" method="post" action="/admin/sponsor"><h3>Add confirmed club sponsor</h3><input name="name" placeholder="Sponsor / partner name" required><input name="tier" placeholder="Sponsorship category"><input name="website" placeholder="Website URL"><input name="logo" placeholder="Logo image URL (optional)"><button class="btn">ADD PARTNER</button></form>
     <form class="admin-box" method="post" action="/admin/match"><h3>Add confirmed fixture</h3><input name="opponent" placeholder="Opponent" required><input name="date" placeholder="Date / kick-off time"><input name="venue" placeholder="Venue"><button class="btn">ADD FIXTURE</button></form>
+    <form class="admin-box" method="post" action="/admin/auction"><h3>Set player auction countdown</h3><input name="title" placeholder="Auction title" value="{{auction.title if auction else 'PLAYER AUCTION'}}"><label>Auction date and time (Nepal time)</label><input type="datetime-local" name="deadline" value="{{auction.deadline if auction else ''}}" required><button class="btn">SAVE AUCTION COUNTDOWN</button><p class="prose">Countdown automatically disappears from the public Match Centre as soon as this deadline passes.</p></form>
+    <form class="admin-box" method="post" action="/admin/standing"><h3>Add / update league table club</h3><input name="team" placeholder="Club name" required><input type="number" min="0" name="played" placeholder="Played (P)" value="0"><input type="number" min="0" name="won" placeholder="Won (W)" value="0"><input type="number" min="0" name="drawn" placeholder="Drawn (D)" value="0"><input type="number" min="0" name="lost" placeholder="Lost (L)" value="0"><input type="number" min="0" name="gf" placeholder="Goals for" value="0"><input type="number" min="0" name="ga" placeholder="Goals against" value="0"><input type="number" min="0" name="points" placeholder="Points" value="0"><button class="btn">SAVE CLUB STANDING</button></form>
+    <div class="admin-box"><h3>Current league table entries</h3>{% for t in standings %}<div class="admin-list"><span>{{t.team}} · {{t.played}} P · {{t.points}} PTS</span><form method="post" action="/admin/delete/standing/{{t.id}}"><button>DELETE</button></form></div>{% else %}<p>No standings entered yet.</p>{% endfor %}</div>
     <div class="admin-box"><h3>Current players</h3>{% for p in players %}<div class="admin-list"><span>{{p.name}} · {{p.position}}</span><form method="post" action="/admin/delete/player/{{p.id}}"><button>DELETE</button></form></div>{% endfor %}</div>
     <div class="admin-box"><h3>Published news</h3>{% for n in news %}<div class="admin-list"><span>{{n.title}}</span><form method="post" action="/admin/delete/news/{{n.id}}"><button>DELETE</button></form></div>{% endfor %}</div>
     <div class="admin-box"><h3>Club partners</h3>{% for s in sponsors %}<div class="admin-list"><span>{{s.name}} · {{s.tier}}</span><form method="post" action="/admin/delete/sponsor/{{s.id}}"><button>DELETE</button></form></div>{% endfor %}</div>
-    </div>""", players=players, news=news_items, sponsors=sponsors)
+    </div>""", players=players, news=news_items, sponsors=sponsors, standings=standings, auction=auction)
     return page("Admin Dashboard", "", body)
 
 @app.post("/admin/<kind>")
@@ -234,6 +240,19 @@ def add_content(kind):
     elif kind == "match":
         con.execute("INSERT INTO matches(opponent,date,venue) VALUES(?,?,?)",
                     (request.form["opponent"], request.form.get("date",""), request.form.get("venue","")))
+    elif kind == "auction":
+        deadline = request.form.get("deadline", "").strip()
+        try:
+            datetime.strptime(deadline, "%Y-%m-%dT%H:%M")
+        except ValueError:
+            con.close()
+            flash("Please enter a valid auction date and time.")
+            return redirect("/admin/dashboard")
+        con.execute("UPDATE auction_settings SET title=?, deadline=? WHERE id=1",
+                    (request.form.get("title", "PLAYER AUCTION").strip() or "PLAYER AUCTION", deadline))
+    elif kind == "standing":
+        values = (request.form["team"].strip(), int(request.form.get("played",0)), int(request.form.get("won",0)), int(request.form.get("drawn",0)), int(request.form.get("lost",0)), int(request.form.get("gf",0)), int(request.form.get("ga",0)), int(request.form.get("points",0)))
+        con.execute("INSERT INTO standings(team,played,won,drawn,lost,gf,ga,points) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(team) DO UPDATE SET played=excluded.played,won=excluded.won,drawn=excluded.drawn,lost=excluded.lost,gf=excluded.gf,ga=excluded.ga,points=excluded.points", values)
     else:
         con.close()
         abort(404)
@@ -245,7 +264,7 @@ def add_content(kind):
 def delete_content(kind, item_id):
     if not is_admin():
         return redirect("/admin")
-    table = {"player":"players", "news":"news", "sponsor":"sponsors"}.get(kind)
+    table = {"player":"players", "news":"news", "sponsor":"sponsors", "standing":"standings"}.get(kind)
     if not table:
         abort(404)
     con = db()
