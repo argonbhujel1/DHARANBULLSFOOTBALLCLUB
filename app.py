@@ -39,11 +39,22 @@ def init_db():
     # UUCC is the club website's technology partner.
     con.execute("INSERT INTO sponsors(name,tier,website,logo) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM sponsors WHERE name=?)",
                 ("UUCC — United Utility & Computing Company", "OFFICIAL TECHNOLOGY PARTNER", "https://uucc.org.np", "", "UUCC — United Utility & Computing Company"))
-    if not con.execute("SELECT 1 FROM admins LIMIT 1").fetchone():
-        con.execute("INSERT INTO admins VALUES(?,?)", (
-            os.getenv("ADMIN_USER", "admin@dharanbulls"),
-            generate_password_hash(os.getenv("ADMIN_PASSWORD", "bullsadmin@123"))
-        ))
+    # Keep the configured bootstrap admin usable after upgrades or an old database.
+    configured_user = os.getenv("ADMIN_USER", "admin@dharanbulls")
+    configured_password = os.getenv("ADMIN_PASSWORD", "bullsadmin@123")
+    existing_admin = con.execute("SELECT * FROM admins WHERE username=?", (configured_user,)).fetchone()
+    if existing_admin:
+        if not check_password_hash(existing_admin["password"], configured_password):
+            con.execute("UPDATE admins SET password=? WHERE username=?",
+                        (generate_password_hash(configured_password), configured_user))
+    else:
+        first_admin = con.execute("SELECT username FROM admins ORDER BY rowid LIMIT 1").fetchone()
+        if first_admin:
+            con.execute("UPDATE admins SET username=?, password=? WHERE username=?",
+                        (configured_user, generate_password_hash(configured_password), first_admin["username"]))
+        else:
+            con.execute("INSERT INTO admins(username,password) VALUES(?,?)",
+                        (configured_user, generate_password_hash(configured_password)))
     # Safe schema upgrades for databases created by the earlier single-page version.
     migrations = {
         "players": {"note": "TEXT DEFAULT ''"},
@@ -268,12 +279,12 @@ def admin():
         con.close()
         if record and check_password_hash(record["password"], request.form.get("password", "")):
             session["admin"] = record["username"]
-            return redirect("/admin")
+            return redirect("/admin/dashboard")
         flash("Incorrect username or password.")
     body = render_template_string("""<section class="page-hero"><div class="eyebrow">RESTRICTED ACCESS</div><h1 class="page-title">CLUB<br>ADMIN.</h1></section><div class="admin-wrap"><form class="admin-box" method="post"><h3>Sign in</h3>{% for msg in get_flashed_messages() %}<div class="flash">{{msg}}</div>{% endfor %}<input name="username" placeholder="Admin username" required><input name="password" type="password" placeholder="Password" required><button class="btn">LOGIN ↗</button></form></div>""")
     return page("Admin Login", "", body)
 
-@app.get("/admin")
+@app.get("/admin/dashboard")
 def dashboard():
     if not is_admin():
         return redirect("/admin")
@@ -284,7 +295,7 @@ def dashboard():
     matches = rows("SELECT * FROM matches ORDER BY id DESC")
     auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
     auction = auction_rows[0] if auction_rows else None
-    body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a class="active" href="/admin">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin#news">News</a><a href="/admin#fixtures">Matches</a><a href="/admin#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin#auction">Auction</a><a href="/admin#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/section/museum">Digital Museum</a><a href="/admin/section/legends">Hall of Fame</a><a href="/admin/section/all-time-xi">All-Time XI</a><a href="/admin#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin#settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard">
+    body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a class="active" href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#auction">Auction</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/section/museum">Digital Museum</a><a href="/admin/section/legends">Hall of Fame</a><a href="/admin/section/all-time-xi">All-Time XI</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/dashboard#settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard">
       <div class="settings-top"><div><div class="settings-kicker">DHARAN BULLS FC</div><h1>Control Centre</h1><p>Manage your club website from one simple place.</p></div><a class="settings-logout" href="/admin/logout">Log out ↗</a></div>
       <div class="settings-summary"><div><strong>{{players|length}}</strong><span>PLAYERS</span></div><div><strong>{{news|length}}</strong><span>NEWS POSTS</span></div><div><strong>{{sponsors|length}}</strong><span>PARTNERS</span></div><div><strong>{{standings|length}}</strong><span>LEAGUE CLUBS</span></div></div>
       {% for msg in get_flashed_messages() %}<div class="flash">{{msg}}</div>{% endfor %}
@@ -399,7 +410,7 @@ def edit_admin_module(module, item_id):
     return admin_section_page("Edit " + title, body)
 
 def admin_section_page(title, body):
-    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar"><a href="/admin">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin#news">News</a><a href="/admin#fixtures">Matches</a><a href="/admin#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin#auction">Auction</a><a href="/admin#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/section/museum">Digital Museum</a><a href="/admin/section/legends">Hall of Fame</a><a href="/admin/section/all-time-xi">All-Time XI</a><a href="/admin#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
+    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar"><a href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#auction">Auction</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/section/museum">Digital Museum</a><a href="/admin/section/legends">Hall of Fame</a><a href="/admin/section/all-time-xi">All-Time XI</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
     return page(title + " · Admin", "", shell)
 
 @app.post("/admin/section/<module>/delete/<int:item_id>")
