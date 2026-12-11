@@ -241,6 +241,8 @@ def matches():
         if (panel) panel.remove();
       } else if (kind === 'registration') {
         box.innerHTML = '<div class="countdown-ended">PLAYER REGISTRATION IS OPEN</div>';
+      } else if (kind === 'fixture') {
+        box.innerHTML = '<div class="countdown-ended">MATCH KICK-OFF TIME REACHED</div>';
       } else {
         box.innerHTML = '<div class="countdown-ended">SEASON ONE HAS KICKED OFF</div>';
       }
@@ -259,7 +261,7 @@ def matches():
   }
   function tick() {
     document.querySelectorAll('[data-countdown]').forEach(function (box) {
-      updateCountdown(box, box.getAttribute('data-countdown'), box.closest('#auction-countdown') ? 'auction' : 'season');
+      updateCountdown(box, box.getAttribute('data-countdown'), box.closest('#auction-countdown') ? 'auction' : (box.classList.contains('fixture-countdown') ? 'fixture' : 'season'));
     });
     document.querySelectorAll('[data-registration-countdown]').forEach(function (box) {
       updateCountdown(box, box.getAttribute('data-registration-countdown'), 'registration');
