@@ -284,7 +284,7 @@ def dashboard():
     matches = rows("SELECT * FROM matches ORDER BY id DESC")
     auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
     auction = auction_rows[0] if auction_rows else None
-    body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a class="active" href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#auction">Auction</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/dashboard#settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard">
+    body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a class="active" href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#auction">Auction</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/section/museum">Digital Museum</a><a href="/admin/section/legends">Hall of Fame</a><a href="/admin/section/all-time-xi">All-Time XI</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/dashboard#settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard">
       <div class="settings-top"><div><div class="settings-kicker">DHARAN BULLS FC</div><h1>Control Centre</h1><p>Manage your club website from one simple place.</p></div><a class="settings-logout" href="/admin/logout">Log out ↗</a></div>
       <div class="settings-summary"><div><strong>{{players|length}}</strong><span>PLAYERS</span></div><div><strong>{{news|length}}</strong><span>NEWS POSTS</span></div><div><strong>{{sponsors|length}}</strong><span>PARTNERS</span></div><div><strong>{{standings|length}}</strong><span>LEAGUE CLUBS</span></div></div>
       {% for msg in get_flashed_messages() %}<div class="flash">{{msg}}</div>{% endfor %}
@@ -311,6 +311,9 @@ def admin_section(module):
         "leadership": ("Leadership", "Manage club officials and leadership profiles.", ["Position / role", "Biography", "Photo URL", "Display order"]),
         "members": ("Members", "Manage club membership records.", ["Phone", "Email", "Membership type", "Payment status", "Member status"]),
         "gallery": ("Gallery", "Manage club gallery photos and captions.", ["Image URL", "Caption", "Category", "Publication status"]),
+        "museum": ("Digital Museum", "Manage historic club photos, kits, trophies and documents.", ["Category", "Year", "Image URL", "Description"]),
+        "legends": ("Hall of Fame", "Manage club legends and notable people.", ["Role", "Era", "Achievement", "Biography", "Photo URL"]),
+        "all-time-xi": ("All-Time XI", "Manage the club all-time eleven positions.", ["Position", "Shirt number", "Player note", "Photo URL"]),
         "messages": ("Messages", "Manage club enquiries and contact messages.", ["Email", "Phone", "Subject", "Message", "Reply / notes"])
     }
     if module == "settings":
@@ -366,7 +369,11 @@ def edit_admin_module(module, item_id):
         "top-performers": ("Top Performers", ["Category", "Stat value", "Team", "Photo URL", "Season"]),
         "leadership": ("Leadership", ["Position / role", "Biography", "Photo URL", "Display order"]),
         "members": ("Members", ["Phone", "Email", "Membership type", "Payment status", "Member status"]),
-        "gallery": ("Gallery", ["Image URL", "Caption", "Category", "Publication status"])
+        "gallery": ("Gallery", ["Image URL", "Caption", "Category", "Publication status"]),
+        "museum": ("Digital Museum", ["Category", "Year", "Image URL", "Description"]),
+        "legends": ("Hall of Fame", ["Role", "Era", "Achievement", "Biography", "Photo URL"]),
+        "all-time-xi": ("All-Time XI", ["Position", "Shirt number", "Player note", "Photo URL"]),
+        "messages": ("Messages", ["Email", "Phone", "Subject", "Message", "Reply / notes"])
     }
     if module not in configs:
         abort(404)
