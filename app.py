@@ -1,4 +1,5 @@
 import os
+import json
 import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -283,7 +284,7 @@ def dashboard():
     matches = rows("SELECT * FROM matches ORDER BY id DESC")
     auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
     auction = auction_rows[0] if auction_rows else None
-    body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a class="active" href="#dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard">
+    body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a class="active" href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#auction">Auction</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/dashboard#settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard">
       <div class="settings-top"><div><div class="settings-kicker">DHARAN BULLS FC</div><h1>Control Centre</h1><p>Manage your club website from one simple place.</p></div><a class="settings-logout" href="/admin/logout">Log out ↗</a></div>
       <div class="settings-summary"><div><strong>{{players|length}}</strong><span>PLAYERS</span></div><div><strong>{{news|length}}</strong><span>NEWS POSTS</span></div><div><strong>{{sponsors|length}}</strong><span>PARTNERS</span></div><div><strong>{{standings|length}}</strong><span>LEAGUE CLUBS</span></div></div>
       {% for msg in get_flashed_messages() %}<div class="flash">{{msg}}</div>{% endfor %}
@@ -303,14 +304,14 @@ def dashboard():
 def admin_section(module):
     if not is_admin():
         return redirect("/admin")
-    labels = {
-        "orders": ("Orders", "Manage club shop orders and order status.", "Order reference / customer"),
-        "products": ("Products", "Manage club merchandise and product listings.", "Product name"),
-        "top-performers": ("Top Performers", "Manage featured player performance records.", "Player / performance title"),
-        "leadership": ("Leadership", "Manage club leadership and official roles.", "Name / role"),
-        "members": ("Members", "Manage club members and registrations.", "Member name"),
-        "gallery": ("Gallery", "Manage club gallery photos and captions.", "Photo URL / caption"),
-        "messages": ("Messages", "Manage enquiries and messages received by the club.", "Sender / subject")
+    configs = {
+        "orders": ("Orders", "Track and update club orders.", ["Order number", "Customer name", "Phone", "Total amount", "Payment status", "Order status"]),
+        "products": ("Products", "Manage club merchandise.", ["Price (NPR)", "Stock quantity", "Description", "Image URL", "Category"]),
+        "top-performers": ("Top Performers", "Manage player statistics and featured performers.", ["Category", "Stat value", "Team", "Photo URL", "Season"]),
+        "leadership": ("Leadership", "Manage club officials and leadership profiles.", ["Position / role", "Biography", "Photo URL", "Display order"]),
+        "members": ("Members", "Manage club membership records.", ["Phone", "Email", "Membership type", "Payment status", "Member status"]),
+        "gallery": ("Gallery", "Manage club gallery photos and captions.", ["Image URL", "Caption", "Category", "Publication status"]),
+        "messages": ("Messages", "Manage club enquiries and contact messages.", ["Email", "Phone", "Subject", "Message", "Reply / notes"])
     }
     if module == "settings":
         if request.method == "POST":
@@ -329,24 +330,69 @@ def admin_section(module):
                 con.commit()
                 con.close()
                 flash("Admin password updated successfully.")
-        body = render_template_string("""<h1>Settings</h1><p>Update your administrator password.</p>{% for msg in get_flashed_messages() %}<div class="flash">{{msg}}</div>{% endfor %}<section class="admin-module-card"><form method="post"><label>Current password</label><input type="password" name="current_password" required><label>New password</label><input type="password" name="new_password" minlength="8" required><button class="settings-save">Update password</button></form></section>""")
+        body = render_template_string("""<h1>Settings</h1><p>Change your admin password.</p>{% for msg in get_flashed_messages() %}<div class="flash">{{msg}}</div>{% endfor %}<section class="admin-module-card"><form method="post"><label>Current password</label><input type="password" name="current_password" required><label>New password</label><input type="password" name="new_password" minlength="8" required><button class="settings-save">Update password</button></form></section>""")
         return admin_section_page("Settings", body)
-    if module not in labels:
+    if module not in configs:
         abort(404)
-    title, description, placeholder = labels[module]
+    title, description, fields = configs[module]
     con = db()
     if request.method == "POST":
-        con.execute("INSERT INTO admin_modules(module,title,details,status) VALUES(?,?,?,?)", (module, request.form.get("title", "").strip(), request.form.get("details", "").strip(), request.form.get("status", "Active")))
+        vals = [request.form.get("field" + str(i), "").strip() for i in range(len(fields))]
+        payload = json.dumps(vals, ensure_ascii=False)
+        con.execute("INSERT INTO admin_modules(module,title,details,status) VALUES(?,?,?,?)",
+                    (module, request.form.get("title", "").strip(), payload, request.form.get("status", "Active")))
         con.commit()
         con.close()
         return redirect("/admin/section/" + module)
     items = con.execute("SELECT * FROM admin_modules WHERE module=? ORDER BY id DESC", (module,)).fetchall()
     con.close()
-    body = render_template_string("""<h1>{{title}}</h1><p>{{description}}</p><section class="admin-module-card"><form method="post"><label>{{placeholder}}</label><input name="title" placeholder="{{placeholder}}" required><label>Details / notes / URL</label><textarea name="details" placeholder="Add relevant details..."></textarea><label>Status</label><select name="status"><option>Active</option><option>Pending</option><option>Completed</option><option>Archived</option></select><button class="settings-save">＋ Add {{title}}</button></form></section><div class="admin-module-list"><h3>{{title}} records <span>{{items|length}}</span></h3>{% for item in items %}<article><div><b>{{item.title}}</b><p>{{item.details}}</p><small>{{item.status}} · {{item.created_at}}</small></div><form method="post" action="/admin/section/{{module}}/delete/{{item.id}}" onsubmit="return confirm('Delete this entry?')"><button class="settings-delete">Remove</button></form></article>{% else %}<div class="admin-module-empty">No {{title|lower}} added yet. Use the form above to create the first entry.</div>{% endfor %}</div>""", title=title, description=description, placeholder=placeholder, items=items, module=module)
+    records = []
+    for item in items:
+        try:
+            values = json.loads(item["details"] or "[]")
+        except Exception:
+            values = [item["details"] or ""]
+        records.append({"id": item["id"], "title": item["title"], "values": values, "status": item["status"]})
+    body = render_template_string("""<div class="settings-top"><div class="settings-kicker">CLUB MANAGEMENT</div><h1>{{title}}</h1><p>{{description}}</p></div><section class="admin-module-card"><form method="post"><label>{{title}} name / title</label><input name="title" required placeholder="Enter {{title|lower}} name">{% for field in fields %}<label>{{field}}</label>{% if 'Description' in field or 'Biography' in field or 'Message' in field or 'Notes' in field %}<textarea name="field{{loop.index0}}"></textarea>{% else %}<input name="field{{loop.index0}}" {% if 'amount' in field|lower or 'price' in field|lower or 'quantity' in field|lower or 'value' in field|lower %}type="number" step="any"{% endif %}>{% endif %}{% endfor %}<label>Status</label><select name="status"><option>Active</option><option>Pending</option><option>Processing</option><option>Completed</option><option>Published</option><option>Draft</option><option>Archived</option></select><button class="settings-save">＋ Add {{title}}</button></form></section><div class="admin-module-list"><h3>{{title}} <span>{{records|length}} records</span></h3>{% for item in records %}<article><div><b>{{item.title}}</b>{% for field in fields %}{% if item.values|length > loop.index0 %}<p><strong>{{field}}:</strong> {{item.values[loop.index0]}}</p>{% endif %}{% endfor %}<small>{{item.status}}</small></div><a class="settings-edit-link" href="/admin/section/{{module}}/edit/{{item.id}}">Edit</a><form method="post" action="/admin/section/{{module}}/delete/{{item.id}}" onsubmit="return confirm('Delete this record?')"><button class="settings-delete">Remove</button></form></article>{% else %}<div class="admin-module-empty">No {{title|lower}} records yet.</div>{% endfor %}</div>""", title=title, description=description, fields=fields, records=records, module=module)
     return admin_section_page(title, body)
 
+@app.route("/admin/section/<module>/edit/<int:item_id>", methods=["GET", "POST"])
+def edit_admin_module(module, item_id):
+    if not is_admin():
+        return redirect("/admin")
+    configs = {
+        "orders": ("Orders", ["Order number", "Customer name", "Phone", "Total amount", "Payment status", "Order status"]),
+        "products": ("Products", ["Price (NPR)", "Stock quantity", "Description", "Image URL", "Category"]),
+        "top-performers": ("Top Performers", ["Category", "Stat value", "Team", "Photo URL", "Season"]),
+        "leadership": ("Leadership", ["Position / role", "Biography", "Photo URL", "Display order"]),
+        "members": ("Members", ["Phone", "Email", "Membership type", "Payment status", "Member status"]),
+        "gallery": ("Gallery", ["Image URL", "Caption", "Category", "Publication status"])
+    }
+    if module not in configs:
+        abort(404)
+    title, fields = configs[module]
+    con = db()
+    item = con.execute("SELECT * FROM admin_modules WHERE id=? AND module=?", (item_id, module)).fetchone()
+    if not item:
+        con.close()
+        abort(404)
+    try:
+        values = json.loads(item["details"] or "[]")
+    except Exception:
+        values = []
+    if request.method == "POST":
+        values = [request.form.get("field" + str(i), "").strip() for i in range(len(fields))]
+        con.execute("UPDATE admin_modules SET title=?,details=?,status=? WHERE id=? AND module=?",
+                    (request.form.get("title", "").strip(), json.dumps(values, ensure_ascii=False), request.form.get("status", "Active"), item_id, module))
+        con.commit()
+        con.close()
+        return redirect("/admin/section/" + module)
+    con.close()
+    body = render_template_string("""<div class="settings-top"><div class="settings-kicker">EDIT RECORD</div><h1>{{title}}</h1></div><section class="admin-module-card"><form method="post"><label>Name / title</label><input name="title" value="{{item.title}}" required>{% for field in fields %}<label>{{field}}</label><input name="field{{loop.index0}}" value="{{values[loop.index0] if values|length > loop.index0 else ''}}">{% endfor %}<label>Status</label><select name="status"><option {% if item.status=='Active' %}selected{% endif %}>Active</option><option {% if item.status=='Pending' %}selected{% endif %}>Pending</option><option {% if item.status=='Processing' %}selected{% endif %}>Processing</option><option {% if item.status=='Completed' %}selected{% endif %}>Completed</option><option {% if item.status=='Published' %}selected{% endif %}>Published</option><option {% if item.status=='Draft' %}selected{% endif %}>Draft</option><option {% if item.status=='Archived' %}selected{% endif %}>Archived</option></select><button class="settings-save">Save changes</button></form></section>""", title=title, fields=fields, values=values, item=item)
+    return admin_section_page("Edit " + title, body)
+
 def admin_section_page(title, body):
-    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar"><a href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
+    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin/dashboard">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar"><a href="/admin/dashboard">Dashboard</a><a href="/admin/section/orders">Orders</a><a href="/admin/section/products">Products</a><a href="/admin/dashboard#news">News</a><a href="/admin/dashboard#fixtures">Matches</a><a href="/admin/dashboard#league">League Table</a><a href="/admin/section/top-performers">Top Performers</a><a href="/admin/dashboard#players">Players</a><a href="/admin/section/leadership">Leadership</a><a href="/admin/section/members">Members</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/dashboard#partners">Sponsors</a><a href="/admin/section/messages">Messages</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
     return page(title + " · Admin", "", shell)
 
 @app.post("/admin/section/<module>/delete/<int:item_id>")
