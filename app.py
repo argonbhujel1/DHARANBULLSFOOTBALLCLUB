@@ -389,6 +389,10 @@ def admin_marquee():
 def admin_manage(kind):
     if not is_admin():
         return redirect("/admin")
+    if kind == "messages":
+        messages = rows("SELECT * FROM contact_messages ORDER BY id DESC")
+        body = render_template_string("""<div class="admin-manage-head"><h1>Contact Inbox</h1><p>Messages submitted through the public website contact form.</p></div><div class="admin-module-list"><h3>INCOMING ENQUIRIES <span>{{messages|length}} messages</span></h3>{% for item in messages %}<article style="display:block;padding:20px;margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><b>{{item.name}}</b><small>{{item.created_at}}</small></div><p><strong>Email:</strong> <a href="mailto:{{item.email}}">{{item.email}}</a></p><p><strong>Subject:</strong> {{item.subject or 'No subject'}}</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{item.message}}</p><form method="post" action="/admin/contact-message/delete/{{item.id}}" onsubmit="return confirm('Delete this message?')"><button class="settings-delete">Delete message</button></form></article>{% else %}<p>No website enquiries received yet.</p>{% endfor %}</div>""", messages=messages)
+        return admin_section_page("Contact Inbox", body)
     configs = {
         "players": ("Players", "Manage the confirmed Dharan Bulls squad.", "players", ["name","position","number","note"], "/admin/player"),
         "news": ("News", "Publish and manage official club updates.", "news", ["title","body","date","source","source_url"], "/admin/news"),
@@ -508,7 +512,7 @@ def edit_admin_module(module, item_id):
     return admin_section_page("Edit " + title, body)
 
 def admin_section_page(title, body):
-    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" ><a href="/admin/dashboard">Dashboard</a><a href="/admin/manage/players">Players</a><a href="/admin/manage/news">News</a><a href="/admin/manage/matches">Matches</a><a href="/admin/manage/league">League Table</a><a href="/admin/manage/auction">Auction</a><a href="/admin/manage/sponsors">Sponsors</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
+    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" ><a href="/admin/dashboard">Dashboard</a><a href="/admin/manage/players">Players</a><a href="/admin/manage/news">News</a><a href="/admin/manage/matches">Matches</a><a href="/admin/manage/league">League Table</a><a href="/admin/manage/auction">Auction</a><a href="/admin/manage/sponsors">Sponsors</a><a href="/admin/manage/messages">Messages / Inbox</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
     return page(title + " · Admin", "", shell)
 
 @app.post("/admin/section/<module>/delete/<int:item_id>")
@@ -608,6 +612,16 @@ def delete_content(kind, item_id):
     con.commit()
     con.close()
     return redirect("/admin/manage/" + {"player":"players", "news":"news", "sponsor":"sponsors", "standing":"league", "match":"matches"}.get(kind,"dashboard"))
+
+@app.post("/admin/contact-message/delete/<int:message_id>")
+def delete_contact_message(message_id):
+    if not is_admin():
+        return redirect("/admin")
+    con = db()
+    con.execute("DELETE FROM contact_messages WHERE id=?", (message_id,))
+    con.commit()
+    con.close()
+    return redirect("/admin/manage/messages")
 
 @app.get("/admin/logout")
 def logout():
