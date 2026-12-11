@@ -168,7 +168,50 @@ def matches():
     <div class="auction-panel" id="player-registration"><div class="eyebrow">PLAYER REGISTRATION · OFFICIAL SCHEDULE</div><h2>REGISTRATION OPENS.</h2><p class="section-intro">Player registration starts on 11 December 2026 at 5:00 PM Nepal Time (NPT).</p><div class="countdown" data-registration-countdown="2026-12-11T17:00:00+05:45"><div><strong data-days>---</strong><span>DAYS</span></div><div><strong data-hours>--</strong><span>HOURS</span></div><div><strong data-minutes>--</strong><span>MINUTES</span></div><div><strong data-seconds>--</strong><span>SECONDS</span></div></div><p class="source">For registration instructions and the official process, contact the Nepal Football League.</p><a class="btn dark" href="https://nfl.com.np/contact/" target="_blank" rel="noopener">OFFICIAL NFL REGISTRATION ENQUIRY ↗</a><p class="source">nepalfootballleague@gmail.com · +977 980-2363801</p></div>
     <div class="section-head" style="margin-top:60px"><div><div class="eyebrow">NEPAL FOOTBALL LEAGUE · SEASON 01</div><h2>LEAGUE TABLE.</h2><p class="section-intro">All 10 confirmed clubs · Pre-season standings · Points will update as official results are recorded.</p></div></div>{% if table %}<div class="table-wrap"><table class="league-table"><thead><tr><th>#</th><th>CLUB</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>{% for t in table %}<tr><td>—</td><td class="team-name">{{t.team}}</td><td>{{t.played}}</td><td>{{t.won}}</td><td>{{t.drawn}}</td><td>{{t.lost}}</td><td>{{t.gf}}</td><td>{{t.ga}}</td><td>{{t.gf-t.ga}}</td><td><b>{{t.points}}</b></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-table">OFFICIAL LEAGUE STANDINGS NOT PUBLISHED YET. TABLE WILL UPDATE WHEN VERIFIED RESULTS ARE ENTERED.</div>{% endif %}
     <div class="section-head" style="margin-top:65px"><div><div class="eyebrow">MATCH SCHEDULE</div><h2>FIXTURES & RESULTS.</h2></div></div><p class="section-intro">Specific Dharan Bulls fixtures, venues and kick-off times will appear here after official release.</p>{% for m in fixtures %}<div class="fixture"><strong>DHARAN BULLS VS {{m.opponent}}</strong><span>{{m.date}} · {{m.venue}}</span></div>{% else %}<div class="empty-table">FIXTURES WILL BE ANNOUNCED OFFICIALLY.</div>{% endfor %}</section>
-    <script>(function(){function tick(){document.querySelectorAll('[data-countdown]').forEach(function(box){var end=new Date(box.dataset.countdown).getTime(),left=end-Date.now();if(left<=0){if(box.closest('#auction-countdown')){box.closest('#auction-countdown').remove();}else{box.innerHTML='<div class="countdown-ended">SEASON ONE HAS KICKED OFF</div>';}return;}var d=Math.floor(left/86400000),h=Math.floor(left%86400000/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);box.querySelector('[data-days]').textContent=d;box.querySelector('[data-hours]').textContent=String(h).padStart(2,'0');box.querySelector('[data-minutes]').textContent=String(m).padStart(2,'0');box.querySelector('[data-seconds]').textContent=String(s).padStart(2,'0');});}tick();setInterval(tick,1000);})();document.querySelectorAll('[data-registration-countdown]').forEach(function(box){var end=new Date(box.dataset.registrationCountdown).getTime(),left=end-Date.now();if(left<=0){box.innerHTML='<div class="countdown-ended">PLAYER REGISTRATION IS OPEN</div>';return;}var d=Math.floor(left/86400000),h=Math.floor(left%86400000/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);box.querySelector('[data-days]').textContent=d;box.querySelector('[data-hours]').textContent=String(h).padStart(2,'0');box.querySelector('[data-minutes]').textContent=String(m).padStart(2,'0');box.querySelector('[data-seconds]').textContent=String(s).padStart(2,'0');});}tick();setInterval(tick,1000);})();</script>""", fixtures=fixtures, table=table, auction=auction, auction_live=auction_live)
+    <script>
+(function () {
+  function updateCountdown(box, deadline, kind) {
+    if (!box || !deadline) return;
+    var end = new Date(deadline).getTime();
+    if (!Number.isFinite(end)) {
+      box.innerHTML = '<div class="countdown-ended">SCHEDULE TO BE CONFIRMED</div>';
+      return;
+    }
+    var left = end - Date.now();
+    if (left <= 0) {
+      if (kind === 'auction') {
+        var panel = box.closest('#auction-countdown');
+        if (panel) panel.remove();
+      } else if (kind === 'registration') {
+        box.innerHTML = '<div class="countdown-ended">PLAYER REGISTRATION IS OPEN</div>';
+      } else {
+        box.innerHTML = '<div class="countdown-ended">SEASON ONE HAS KICKED OFF</div>';
+      }
+      return;
+    }
+    var values = {
+      days: Math.floor(left / 86400000),
+      hours: Math.floor((left % 86400000) / 3600000),
+      minutes: Math.floor((left % 3600000) / 60000),
+      seconds: Math.floor((left % 60000) / 1000)
+    };
+    Object.keys(values).forEach(function (unit) {
+      var node = box.querySelector('[data-' + unit + ']');
+      if (node) node.textContent = unit === 'days' ? values[unit] : String(values[unit]).padStart(2, '0');
+    });
+  }
+  function tick() {
+    document.querySelectorAll('[data-countdown]').forEach(function (box) {
+      updateCountdown(box, box.getAttribute('data-countdown'), box.closest('#auction-countdown') ? 'auction' : 'season');
+    });
+    document.querySelectorAll('[data-registration-countdown]').forEach(function (box) {
+      updateCountdown(box, box.getAttribute('data-registration-countdown'), 'registration');
+    });
+  }
+  tick();
+  window.setInterval(tick, 1000);
+})();
+</script>""", fixtures=fixtures, table=table, auction=auction, auction_live=auction_live)
     return page("Match Centre", "matches", body)
 
 @app.get("/news")
