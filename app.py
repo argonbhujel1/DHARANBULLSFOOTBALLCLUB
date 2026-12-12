@@ -2,6 +2,7 @@ import os
 import json
 import base64
 import sqlite3
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import Flask, request, session, redirect, url_for, render_template_string, flash, abort
@@ -12,7 +13,45 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "change-this-secret")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DB = os.getenv("DATABASE_PATH", "bulls.db")
+
+class PostgresConnection:
+    """Small compatibility layer so existing parameterized queries work on Neon."""
+    def __init__(self, url):
+        import psycopg2
+        from psycopg2.extras import DictCursor
+        self.connection = psycopg2.connect(url, sslmode="require", cursor_factory=DictCursor)
+
+    def _sql(self, sql):
+        sql = sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
+        sql = re.sub(r"INSERT OR IGNORE INTO", "INSERT INTO", sql, flags=re.IGNORECASE)
+        if re.search(r"^\\s*INSERT INTO", sql, flags=re.IGNORECASE) and "ON CONFLICT" not in sql.upper():
+            sql = sql.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        return sql.replace("?", "%s")
+
+    def execute(self, sql, params=()):
+        cur = self.connection.cursor()
+        cur.execute(self._sql(sql), params)
+        return cur
+
+    def executemany(self, sql, params):
+        cur = self.connection.cursor()
+        cur.executemany(self._sql(sql), params)
+        return cur
+
+    def executescript(self, script):
+        cur = self.connection.cursor()
+        for statement in script.split(";"):
+            if statement.strip():
+                cur.execute(self._sql(statement))
+        return cur
+
+    def commit(self):
+        self.connection.commit()
+
+    def close(self):
+        self.connection.close()
 
 def uploaded_image_data(field_name="logo"):
     image = request.files.get(field_name)
@@ -31,6 +70,8 @@ def uploaded_image_data(field_name="logo"):
     return "data:" + image.mimetype + ";base64," + base64.b64encode(raw).decode("ascii")
 
 def db():
+    if DATABASE_URL:
+        return PostgresConnection(DATABASE_URL)
     con = sqlite3.connect(DB)
     con.row_factory = sqlite3.Row
     return con
@@ -74,7 +115,7 @@ def init_db():
             con.execute("UPDATE admins SET password=? WHERE username=?",
                         (generate_password_hash(configured_password), configured_user))
     else:
-        first_admin = con.execute("SELECT username FROM admins ORDER BY rowid LIMIT 1").fetchone()
+        first_admin = con.execute("SELECT username FROM admins ORDER BY username LIMIT 1").fetchone()
         if first_admin:
             con.execute("UPDATE admins SET username=?, password=? WHERE username=?",
                         (configured_user, generate_password_hash(configured_password), first_admin["username"]))
@@ -87,7 +128,7 @@ def init_db():
         "news": {"date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"}
     }
     for table, columns in migrations.items():
-        existing = {row["name"] for row in con.execute("PRAGMA table_info(" + table + ")").fetchall()}
+        existing = {row["column_name"] for row in con.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?", (table,)).fetchall()} if DATABASE_URL else {row["name"] for row in con.execute("PRAGMA table_info(" + table + ")").fetchall()}
         for column, definition in columns.items():
             if column not in existing:
                 con.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition)
