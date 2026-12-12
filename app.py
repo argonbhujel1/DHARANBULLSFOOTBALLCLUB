@@ -124,8 +124,14 @@ def init_db():
                         (configured_user, generate_password_hash(configured_password)))
     # Safe schema upgrades for databases created by the earlier single-page version.
     migrations = {
-        "players": {"note": "TEXT DEFAULT ''"},
-        "news": {"date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"}
+        "players": {"name": "TEXT DEFAULT ''", "position": "TEXT DEFAULT ''", "number": "TEXT DEFAULT ''", "note": "TEXT DEFAULT ''"},
+        "matches": {"opponent": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "venue": "TEXT DEFAULT ''"},
+        "news": {"title": "TEXT DEFAULT ''", "body": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"},
+        "sponsors": {"name": "TEXT DEFAULT ''", "tier": "TEXT DEFAULT 'Partner'", "website": "TEXT DEFAULT ''", "logo": "TEXT DEFAULT ''"},
+        "standings": {"team": "TEXT DEFAULT ''", "played": "INTEGER DEFAULT 0", "won": "INTEGER DEFAULT 0", "drawn": "INTEGER DEFAULT 0", "lost": "INTEGER DEFAULT 0", "gf": "INTEGER DEFAULT 0", "ga": "INTEGER DEFAULT 0", "points": "INTEGER DEFAULT 0"},
+        "auction_settings": {"title": "TEXT DEFAULT 'PLAYER AUCTION'", "deadline": "TEXT DEFAULT ''"},
+        "marquee_settings": {"ticker_text": "TEXT DEFAULT ''", "headline": "TEXT DEFAULT ''", "player_name": "TEXT DEFAULT ''", "player_position": "TEXT DEFAULT ''", "description": "TEXT DEFAULT ''", "image_url": "TEXT DEFAULT ''", "enabled": "INTEGER DEFAULT 1"},
+        "contact_messages": {"name": "TEXT DEFAULT ''", "email": "TEXT DEFAULT ''", "subject": "TEXT DEFAULT ''", "message": "TEXT DEFAULT ''", "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP"}
     }
     for table, columns in migrations.items():
         existing = {row["column_name"] for row in con.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?", (table,)).fetchall()} if DATABASE_URL else {row["name"] for row in con.execute("PRAGMA table_info(" + table + ")").fetchall()}
