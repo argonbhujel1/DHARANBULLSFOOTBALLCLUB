@@ -26,7 +26,7 @@ class PostgresConnection:
     def _sql(self, sql):
         sql = sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
         sql = re.sub(r"INSERT OR IGNORE INTO", "INSERT INTO", sql, flags=re.IGNORECASE)
-        if re.search(r"^\\s*INSERT INTO", sql, flags=re.IGNORECASE) and "ON CONFLICT" not in sql.upper():
+        if re.search(r"^\s*INSERT INTO", sql, flags=re.IGNORECASE) and "ON CONFLICT" not in sql.upper():
             sql = sql.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
         return sql.replace("?", "%s")
 
