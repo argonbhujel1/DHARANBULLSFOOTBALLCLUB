@@ -82,7 +82,7 @@ def init_db():
     CREATE TABLE IF NOT EXISTS admins(username TEXT PRIMARY KEY, password TEXT);
     CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, position TEXT, number TEXT, note TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS club_fixtures(id INTEGER PRIMARY KEY AUTOINCREMENT, opponent TEXT, date TEXT, venue TEXT);
-    CREATE TABLE IF NOT EXISTS news(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, date TEXT DEFAULT '', source TEXT DEFAULT '', source_url TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS club_news(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, date TEXT DEFAULT '', source TEXT DEFAULT '', source_url TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS sponsors(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, tier TEXT DEFAULT 'Partner', website TEXT DEFAULT '', logo TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS standings(id INTEGER PRIMARY KEY AUTOINCREMENT, team TEXT UNIQUE, played INTEGER DEFAULT 0, won INTEGER DEFAULT 0, drawn INTEGER DEFAULT 0, lost INTEGER DEFAULT 0, gf INTEGER DEFAULT 0, ga INTEGER DEFAULT 0, points INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS auction_settings(id INTEGER PRIMARY KEY CHECK(id=1), title TEXT DEFAULT 'PLAYER AUCTION', deadline TEXT DEFAULT '');
@@ -94,7 +94,7 @@ def init_db():
     migrations = {
         "players": {"name": "TEXT DEFAULT ''", "position": "TEXT DEFAULT ''", "number": "TEXT DEFAULT ''", "note": "TEXT DEFAULT ''"},
         "club_fixtures": {"opponent": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "venue": "TEXT DEFAULT ''"},
-        "news": {"title": "TEXT DEFAULT ''", "body": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"},
+        "club_news": {"title": "TEXT DEFAULT ''", "body": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"},
         "sponsors": {"name": "TEXT DEFAULT ''", "tier": "TEXT DEFAULT 'Partner'", "website": "TEXT DEFAULT ''", "logo": "TEXT DEFAULT ''"},
         "standings": {"team": "TEXT DEFAULT ''", "played": "INTEGER DEFAULT 0", "won": "INTEGER DEFAULT 0", "drawn": "INTEGER DEFAULT 0", "lost": "INTEGER DEFAULT 0", "gf": "INTEGER DEFAULT 0", "ga": "INTEGER DEFAULT 0", "points": "INTEGER DEFAULT 0"},
         "auction_settings": {"title": "TEXT DEFAULT 'PLAYER AUCTION'", "deadline": "TEXT DEFAULT ''"},
@@ -154,8 +154,8 @@ def init_db():
          "https://english.onlinekhabar.com/dharan-birgunj-surkhet-nepal-football-league.html")
     ]
     for item in confirmed_news:
-        if not con.execute("SELECT 1 FROM news WHERE title = ?", (item[0],)).fetchone():
-            con.execute("INSERT INTO news(title,body,date,source,source_url) VALUES(?,?,?,?,?)", item)
+        if not con.execute("SELECT 1 FROM club_news WHERE title = ?", (item[0],)).fetchone():
+            con.execute("INSERT INTO club_news(title,body,date,source,source_url) VALUES(?,?,?,?,?)", item)
     con.commit()
     con.close()
 
@@ -492,7 +492,7 @@ def admin_manage(kind):
         return admin_section_page("Contact Inbox", body)
     configs = {
         "players": ("Players", "Manage the confirmed Dharan Bulls squad.", "players", ["name","position","number","note"], "/admin/player"),
-        "news": ("News", "Publish and manage official club updates.", "news", ["title","body","date","source","source_url"], "/admin/news"),
+        "news": ("News", "Publish and manage official club updates.", "club_news", ["title","body","date","source","source_url"], "/admin/news"),
         "matches": ("Matches", "Manage upcoming fixtures and match venues.", "club_fixtures", ["opponent","date","venue"], "/admin/match"),
         "league": ("League Table", "Update NFL club standings.", "standings", ["team","played","won","drawn","lost","gf","ga","points"], "/admin/standing"),
         "sponsors": ("Sponsors", "Manage confirmed club partners.", "sponsors", ["name","tier","website","logo"], "/admin/sponsor")
