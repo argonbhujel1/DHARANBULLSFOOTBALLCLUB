@@ -299,7 +299,7 @@ def team():
 
 @app.get("/matches")
 def matches():
-    fixtures = rows("SELECT * FROM matches ORDER BY id")
+    fixtures = rows("SELECT * FROM club_fixtures ORDER BY id")
     table = rows("SELECT * FROM standings ORDER BY points DESC, (gf-ga) DESC, gf DESC, team COLLATE NOCASE ASC")
     auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
     auction = auction_rows[0] if auction_rows else None
@@ -455,7 +455,7 @@ def dashboard():
     news_items = rows("SELECT * FROM news ORDER BY id DESC")
     sponsors = rows("SELECT * FROM sponsors ORDER BY id DESC")
     standings = rows("SELECT * FROM standings ORDER BY points DESC, (gf-ga) DESC, gf DESC, team ASC")
-    matches = rows("SELECT * FROM matches ORDER BY id DESC")
+    matches = rows("SELECT * FROM club_fixtures ORDER BY id DESC")
     auction_rows = rows("SELECT * FROM auction_settings WHERE id=1")
     auction = auction_rows[0] if auction_rows else None
     body = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC <span style="color:#e52b38">/</span> ADMIN</div><div class="bulls-admin-actions"><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" id="bullsAdminSidebar"><a class="active" href="/admin/dashboard">Dashboard</a><a href="/admin/manage/players">Players</a><a href="/admin/manage/news">News</a><a href="/admin/manage/matches">Matches</a><a href="/admin/manage/league">League Table</a><a href="/admin/manage/auction">Auction</a><a href="/admin/manage/sponsors">Sponsors</a><a href="/admin/marquee">Marquee</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app" id="dashboard"><div class="settings-top"><div><div class="settings-kicker">DHARAN BULLS FC</div><h1>Control Centre</h1><p>Manage your club website from one simple place.</p></div></div><div class="settings-summary"><div><strong>{{players|length}}</strong><span>PLAYERS</span></div><div><strong>{{news|length}}</strong><span>NEWS POSTS</span></div><div><strong>{{sponsors|length}}</strong><span>PARTNERS</span></div><div><strong>{{standings|length}}</strong><span>LEAGUE CLUBS</span></div></div></div></main></div>""", players=players, news=news_items, sponsors=sponsors, standings=standings)
@@ -493,7 +493,7 @@ def admin_manage(kind):
     configs = {
         "players": ("Players", "Manage the confirmed Dharan Bulls squad.", "players", ["name","position","number","note"], "/admin/player"),
         "news": ("News", "Publish and manage official club updates.", "news", ["title","body","date","source","source_url"], "/admin/news"),
-        "matches": ("Matches", "Manage upcoming fixtures and match venues.", "matches", ["opponent","date","venue"], "/admin/match"),
+        "matches": ("Matches", "Manage upcoming fixtures and match venues.", "club_fixtures", ["opponent","date","venue"], "/admin/match"),
         "league": ("League Table", "Update NFL club standings.", "standings", ["team","played","won","drawn","lost","gf","ga","points"], "/admin/standing"),
         "sponsors": ("Sponsors", "Manage confirmed club partners.", "sponsors", ["name","tier","website","logo"], "/admin/sponsor")
     }
@@ -690,7 +690,7 @@ def add_content(kind):
         con.execute("INSERT INTO sponsors(name,tier,website,logo) VALUES(?,?,?,?)",
                     (request.form["name"], request.form.get("tier","Partner"), request.form.get("website",""), logo))
     elif kind == "match":
-        con.execute("INSERT INTO matches(opponent,date,venue) VALUES(?,?,?)",
+        con.execute("INSERT INTO club_fixtures(opponent,date,venue) VALUES(?,?,?)",
                     (request.form["opponent"], request.form.get("date",""), request.form.get("venue","")))
     elif kind == "auction":
         deadline = request.form.get("deadline", "").strip()
@@ -720,7 +720,7 @@ def edit_content(kind, item_id):
         "player": ("players", ["name", "position", "number", "note"]),
         "news": ("news", ["title", "body", "date", "source", "source_url"]),
         "sponsor": ("sponsors", ["name", "tier", "website", "logo"]),
-        "match": ("matches", ["opponent", "date", "venue"]),
+        "match": ("club_fixtures", ["opponent", "date", "venue"]),
         "standing": ("standings", ["team", "played", "won", "drawn", "lost", "gf", "ga", "points"])
     }
     if kind not in config:
