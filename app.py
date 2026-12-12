@@ -251,7 +251,7 @@ def contact():
 @app.get("/")
 def home():
     players = rows("SELECT * FROM players ORDER BY id")
-    news = rows("SELECT * FROM news ORDER BY id DESC LIMIT 3")
+    news = rows("SELECT * FROM club_news ORDER BY id DESC LIMIT 3")
     marquee_rows = rows("SELECT * FROM marquee_settings WHERE id=1")
     marquee = marquee_rows[0] if marquee_rows else {}
     body = render_template_string("""
@@ -377,13 +377,13 @@ def matches():
 
 @app.get("/news")
 def news():
-    items = rows("SELECT * FROM news ORDER BY id DESC")
+    items = rows("SELECT * FROM club_news ORDER BY id DESC")
     body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / NEWS</div><div class="eyebrow">THE LATEST FROM THE HERD</div><h1 class="page-title">CLUB<br>NEWS.</h1></section><section class="section"><div class="grid">{% for n in items %}<article class="news-card card"><div class="news-meta">{{n.date}} · {{n.source or 'CLUB UPDATE'}}</div><h3>{{n.title}}</h3><p>{{n.body}}</p><a class="text-link" href="/news/{{n.id}}">READ STORY ↗</a></article>{% else %}<div class="card"><h3>NEWS COMING SOON</h3></div>{% endfor %}</div></section>""", items=items)
     return page("News", "news", body)
 
 @app.get("/news/<int:item_id>")
 def news_detail(item_id):
-    item = rows("SELECT * FROM news WHERE id=?", (item_id,))
+    item = rows("SELECT * FROM club_news WHERE id=?", (item_id,))
     if not item:
         abort(404)
     n = item[0]
@@ -452,7 +452,7 @@ def dashboard():
     if not is_admin():
         return redirect("/admin")
     players = rows("SELECT * FROM players ORDER BY id DESC")
-    news_items = rows("SELECT * FROM news ORDER BY id DESC")
+    news_items = rows("SELECT * FROM club_news ORDER BY id DESC")
     sponsors = rows("SELECT * FROM sponsors ORDER BY id DESC")
     standings = rows("SELECT * FROM standings ORDER BY points DESC, (gf-ga) DESC, gf DESC, team ASC")
     matches = rows("SELECT * FROM club_fixtures ORDER BY id DESC")
@@ -683,7 +683,7 @@ def add_content(kind):
         con.execute("INSERT INTO players(name,position,number,note) VALUES(?,?,?,?)",
                     (request.form["name"], request.form.get("position",""), request.form.get("number",""), request.form.get("note","")))
     elif kind == "news":
-        con.execute("INSERT INTO news(title,body,date,source,source_url) VALUES(?,?,?,?,?)",
+        con.execute("INSERT INTO club_news(title,body,date,source,source_url) VALUES(?,?,?,?,?)",
                     (request.form["title"], request.form["body"], request.form.get("date",""), request.form.get("source","Club update"), request.form.get("source_url","")))
     elif kind == "sponsor":
         logo = uploaded_image_data("logo_file") or request.form.get("logo", "").strip()
@@ -718,7 +718,7 @@ def edit_content(kind, item_id):
         return redirect("/admin")
     config = {
         "player": ("players", ["name", "position", "number", "note"]),
-        "news": ("news", ["title", "body", "date", "source", "source_url"]),
+        "news": ("club_news", ["title", "body", "date", "source", "source_url"]),
         "sponsor": ("sponsors", ["name", "tier", "website", "logo"]),
         "match": ("club_fixtures", ["opponent", "date", "venue"]),
         "standing": ("standings", ["team", "played", "won", "drawn", "lost", "gf", "ga", "points"])
