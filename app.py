@@ -81,7 +81,7 @@ def init_db():
     con.executescript("""
     CREATE TABLE IF NOT EXISTS admins(username TEXT PRIMARY KEY, password TEXT);
     CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, position TEXT, number TEXT, note TEXT DEFAULT '');
-    CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY AUTOINCREMENT, opponent TEXT, date TEXT, venue TEXT);
+    CREATE TABLE IF NOT EXISTS club_fixtures(id INTEGER PRIMARY KEY AUTOINCREMENT, opponent TEXT, date TEXT, venue TEXT);
     CREATE TABLE IF NOT EXISTS news(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, date TEXT DEFAULT '', source TEXT DEFAULT '', source_url TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS sponsors(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, tier TEXT DEFAULT 'Partner', website TEXT DEFAULT '', logo TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS standings(id INTEGER PRIMARY KEY AUTOINCREMENT, team TEXT UNIQUE, played INTEGER DEFAULT 0, won INTEGER DEFAULT 0, drawn INTEGER DEFAULT 0, lost INTEGER DEFAULT 0, gf INTEGER DEFAULT 0, ga INTEGER DEFAULT 0, points INTEGER DEFAULT 0);
@@ -93,7 +93,7 @@ def init_db():
     # Safe schema upgrades for databases created by the earlier single-page version.
     migrations = {
         "players": {"name": "TEXT DEFAULT ''", "position": "TEXT DEFAULT ''", "number": "TEXT DEFAULT ''", "note": "TEXT DEFAULT ''"},
-        "matches": {"opponent": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "venue": "TEXT DEFAULT ''"},
+        "club_fixtures": {"opponent": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "venue": "TEXT DEFAULT ''"},
         "news": {"title": "TEXT DEFAULT ''", "body": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"},
         "sponsors": {"name": "TEXT DEFAULT ''", "tier": "TEXT DEFAULT 'Partner'", "website": "TEXT DEFAULT ''", "logo": "TEXT DEFAULT ''"},
         "standings": {"team": "TEXT DEFAULT ''", "played": "INTEGER DEFAULT 0", "won": "INTEGER DEFAULT 0", "drawn": "INTEGER DEFAULT 0", "lost": "INTEGER DEFAULT 0", "gf": "INTEGER DEFAULT 0", "ga": "INTEGER DEFAULT 0", "points": "INTEGER DEFAULT 0"},
@@ -109,7 +109,7 @@ def init_db():
     con.execute("INSERT OR IGNORE INTO auction_settings(id,title,deadline) VALUES(1,'PLAYER AUCTION','2026-12-26T00:00')")
     con.execute("INSERT OR IGNORE INTO marquee_settings(id,ticker_text,headline,player_name,player_position,description,image_url,enabled) VALUES(1,?,?,?,?,?,?,1)", ("OFFICIAL ANNOUNCEMENT ★ KIRAN CHEMJONG — DHARAN BULLS FC MARQUEE PLAYER ★ THE HERD IS HERE ★ FEAR THE HERD ★ NEPAL FOOTBALL LEAGUE SEASON ONE · 2027 ★", "OUR MARQUEE. OUR PRIDE.", "KIRAN CHEMJONG", "GOALKEEPER · NEPAL", "National team goalkeeper Kiran Chemjong joins Dharan Bulls FC as the club's confirmed marquee player for the inaugural Nepal Football League season.", "https://nfl.com.np/img/clubs/DBFC/DBFC-instagram-2.webp"))
     # Fixture listing supplied for Dharan Bulls vs Kathmandu Rayzers; schedule remains pending confirmation.
-    con.execute("INSERT INTO matches(opponent,date,venue) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM matches WHERE opponent=? AND date=?)",
+    con.execute("INSERT INTO club_fixtures(opponent,date,venue) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM club_fixtures WHERE opponent=? AND date=?)",
                 ("Kathmandu Rayzers", "2027-02-02T17:45:00+05:45", "ANFA Complex Dharan", "Kathmandu Rayzers", "2027-02-02T17:45:00+05:45"))
     # Auction date supplied by the club website owner; no time has been publicly confirmed.
     con.execute("UPDATE auction_settings SET deadline='2026-12-26T00:00' WHERE id=1 AND (deadline IS NULL OR deadline='')")
@@ -753,7 +753,7 @@ def edit_content(kind, item_id):
 def delete_content(kind, item_id):
     if not is_admin():
         return redirect("/admin")
-    table = {"player":"players", "news":"news", "sponsor":"sponsors", "standing":"standings", "match":"matches"}.get(kind)
+    table = {"player":"players", "news":"news", "sponsor":"sponsors", "standing":"standings", "match":"club_fixtures"}.get(kind)
     if not table:
         abort(404)
     con = db()
