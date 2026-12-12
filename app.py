@@ -5,6 +5,9 @@ import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import Flask, request, session, redirect, url_for, render_template_string, flash, abort
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
+from urllib.request import Request, urlopen
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
@@ -155,9 +158,9 @@ footer{background:#050f1e;color:white;padding:55px 7% 25px}.footer-top{display:g
 """
 BASE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07172d"><meta name="description" content="Dharan Bulls FC — the pride of Dharan, Koshi Province. Official club information, squad, news and Nepal Football League updates."><title>{{ title }} | Dharan Bulls FC</title><link rel="icon" type="image/jpeg" href="https://nfl.com.np/img/clubs/DBFC.webp"><style>""" + CSS + """</style></head><body>
 <div class="topline"><span>OFFICIAL CLUB WEBSITE · DHARAN, KOSHI, NEPAL</span><span>NAVY · RED · WHITE</span></div>
-<header><nav class="nav"><a class="brand" href="/"><img class="club-logo" src="https://nfl.com.np/img/clubs/DBFC.webp" alt="Dharan Bulls FC official crest"><span>DHARAN BULLS FC</span></a><button class="menu-toggle" onclick="document.querySelector('.navlinks').classList.toggle('open')">MENU ☰</button><div class="navlinks"><a class="{{ 'active' if active=='home' else '' }}" href="/">HOME</a><a class="{{ 'active' if active=='club' else '' }}" href="/club">CLUB</a><a class="{{ 'active' if active=='team' else '' }}" href="/team">TEAM</a><a class="{{ 'active' if active=='matches' else '' }}" href="/matches">MATCHES</a><a class="{{ 'active' if active=='news' else '' }}" href="/news">NEWS</a><a class="{{ 'active' if active=='partners' else '' }}" href="/partners">PARTNERS</a><a class="{{ 'active' if active=='contact' else '' }}" href="/contact">CONTACT</a></div></nav></header>
+<header><nav class="nav"><a class="brand" href="/"><img class="club-logo" src="https://nfl.com.np/img/clubs/DBFC.webp" alt="Dharan Bulls FC official crest"><span>DHARAN BULLS FC</span></a><button class="menu-toggle" onclick="document.querySelector('.navlinks').classList.toggle('open')">MENU ☰</button><div class="navlinks"><a class="{{ 'active' if active=='home' else '' }}" href="/">HOME</a><a class="{{ 'active' if active=='club' else '' }}" href="/club">CLUB</a><a class="{{ 'active' if active=='team' else '' }}" href="/team">TEAM</a><a class="{{ 'active' if active=='matches' else '' }}" href="/matches">MATCHES</a><a class="{{ 'active' if active=='news' else '' }}" href="/news">NEWS</a><a class="{{ 'active' if active=='gallery' else '' }}" href="/gallery">GALLERY</a><a class="{{ 'active' if active=='partners' else '' }}" href="/partners">PARTNERS</a><a class="{{ 'active' if active=='contact' else '' }}" href="/contact">CONTACT</a></div></nav></header>
 {{ body|safe }}
-<footer><div class="footer-top"><div><div class="footer-brand">DHARAN BULLS FC</div><p class="footer-copy">One city. One club. One ambition. Representing Dharan and the spirit of Koshi Province on the national football stage.</p><span class="status">NAVY · RED · WHITE</span></div><div class="footer-col"><b>EXPLORE</b><a href="/club">About the Club</a><a href="/team">First Team</a><a href="/matches">Fixtures</a><a href="/news">Club News</a></div><div class="footer-col"><b>OFFICIAL INFORMATION</b><a href="/partners">Partners & Sponsors</a><a href="https://nfl.com.np/clubs/dharan-bulls-fc/" target="_blank" rel="noopener">Nepal Football League ↗</a><span>Digital platform by <strong>UUCC</strong></span></div></div><div class="footer-bottom"><span>© 2026 DHARAN BULLS FC. ALL RIGHTS RESERVED.</span><span>WEBSITE & DIGITAL PLATFORM BY <a href="https://uucc.org.np" target="_blank" rel="noopener">UUCC — UNITED UTILITY & COMPUTING COMPANY</a></span></div></footer><script>
+<footer><div class="footer-top"><div><div class="footer-brand">DHARAN BULLS FC</div><p class="footer-copy">One city. One club. One ambition. Representing Dharan and the spirit of Koshi Province on the national football stage.</p><span class="status">NAVY · RED · WHITE</span></div><div class="footer-col"><b>EXPLORE</b><a href="/club">About the Club</a><a href="/team">First Team</a><a href="/matches">Fixtures</a><a href="/news">Club News</a><a href="/gallery">Photo Gallery</a></div><div class="footer-col"><b>OFFICIAL INFORMATION</b><a href="/partners">Partners & Sponsors</a><a href="https://nfl.com.np/clubs/dharan-bulls-fc/" target="_blank" rel="noopener">Nepal Football League ↗</a><span>Digital platform by <strong>UUCC</strong></span></div></div><div class="footer-bottom"><span>© 2026 DHARAN BULLS FC. ALL RIGHTS RESERVED.</span><span>WEBSITE & DIGITAL PLATFORM BY <a href="https://uucc.org.np" target="_blank" rel="noopener">UUCC — UNITED UTILITY & COMPUTING COMPANY</a></span></div></footer><script>
 (function(){
   document.addEventListener('contextmenu',function(e){e.preventDefault();});
   document.addEventListener('keydown',function(e){
@@ -338,6 +341,24 @@ def news_detail(item_id):
     body = render_template_string("""<section class="page-hero"><div class="crumb"><a href="/news">NEWS</a> / STORY</div><div class="eyebrow">{{n.date}} · {{n.source}}</div><h1 class="page-title">{{n.title}}</h1></section><section class="section"><p class="prose">{{n.body}}</p>{% if n.source_url %}<p class="source">Original report: <a href="{{n.source_url}}" target="_blank" rel="noopener">{{n.source}} ↗</a></p>{% endif %}<a class="btn dark" href="/news">BACK TO NEWS ↗</a></section>""", n=n)
     return page(n["title"], "news", body)
 
+@app.get("/gallery")
+def gallery():
+    items = rows("SELECT * FROM admin_modules WHERE module='gallery' AND status IN ('Published','Active') ORDER BY id DESC")
+    photos = []
+    for item in items:
+        try:
+            values = json.loads(item["details"] or "[]")
+        except Exception:
+            values = []
+        image_url = values[0] if len(values) > 0 else ""
+        caption = values[1] if len(values) > 1 else item["title"]
+        category = values[2] if len(values) > 2 else "CLUB MOMENTS"
+        if image_url:
+            photos.append({"image": image_url, "caption": caption or item["title"], "category": category or "CLUB MOMENTS"})
+    body = render_template_string("""<section class="page-hero"><div class="crumb">HOME / GALLERY</div><div class="eyebrow">THE HERD · MOMENTS THAT MATTER</div><h1 class="page-title">MATCHDAY.<br>MEMORIES.</h1></section><section class="section"><div class="section-head"><div><div class="eyebrow">DHARAN BULLS FC IN PICTURES</div><h2>INSIDE THE HERD.</h2></div><p class="section-intro">The moments, the people and the passion behind Dharan Bulls FC.</p></div><div class="gallery-grid">{% for photo in photos %}<a class="gallery-photo" href="{{photo.image}}" target="_blank" rel="noopener"><img src="{{photo.image}}" alt="{{photo.caption}}" loading="lazy"><span class="gallery-caption"><small>{{photo.category}}</small><b>{{photo.caption}}</b></span></a>{% else %}<div class="gallery-empty"><span class="eyebrow">NO PHOTOS PUBLISHED YET</span><h2>THE STORY IS WAITING.</h2><p>Club photographs will appear here as they are added by the team.</p></div>{% endfor %}</div></section><style>.gallery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.gallery-photo{position:relative;display:block;min-height:260px;aspect-ratio:4/3;overflow:hidden;background:#07172d}.gallery-photo img{width:100%;height:100%;position:absolute;inset:0;object-fit:cover;transition:transform .55s}.gallery-photo:hover img{transform:scale(1.06)}.gallery-caption{position:absolute;inset:auto 0 0;padding:35px 18px 17px;color:white;background:linear-gradient(transparent,#061326e8);display:flex;flex-direction:column;gap:5px}.gallery-caption small{color:#ff5964;font-size:9px;font-weight:900;letter-spacing:2px;text-transform:uppercase}.gallery-caption b{font:800 23px 'Barlow Condensed';text-transform:uppercase}.gallery-empty{grid-column:1/-1;padding:70px 25px;background:#e9e8e3;text-align:center}.gallery-empty h2{font:900 48px 'Barlow Condensed';margin:12px}.gallery-empty p{color:#68717c;font-size:13px}@media(max-width:800px){.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery-photo{min-height:190px}}@media(max-width:520px){.gallery-grid{grid-template-columns:1fr}.gallery-photo{aspect-ratio:16/10}}</style>""", photos=photos)
+    return page("Gallery", "gallery", body)
+
+
 @app.get("/partners")
 def partners():
     sponsors = rows("SELECT * FROM sponsors ORDER BY id")
@@ -464,6 +485,58 @@ def admin_section(module):
     title, description, fields = configs[module]
     con = db()
     if request.method == "POST":
+        if module == "gallery" and request.form.get("gallery_source_url", "").strip():
+            source_url = request.form.get("gallery_source_url", "").strip()
+            parsed = urlparse(source_url)
+            if parsed.scheme not in ("http", "https") or parsed.hostname not in ("goalnepal.com", "www.goalnepal.com"):
+                con.close()
+                flash("Please enter a valid GoalNepal photo gallery URL.")
+                return redirect("/admin/section/gallery")
+            try:
+                req = Request(source_url, headers={"User-Agent": "Mozilla/5.0 (compatible; DharanBullsGallery/1.0)"})
+                with urlopen(req, timeout=12) as response:
+                    html = response.read(4 * 1024 * 1024).decode("utf-8", "ignore")
+                class GalleryImageParser(HTMLParser):
+                    def __init__(self):
+                        super().__init__()
+                        self.images = []
+                    def handle_starttag(self, tag, attrs):
+                        attrs = dict(attrs)
+                        candidates = [attrs.get("src"), attrs.get("data-src"), attrs.get("data-original"), attrs.get("data-lazy-src")]
+                        if tag == "meta" and attrs.get("property") == "og:image":
+                            candidates.append(attrs.get("content"))
+                        for candidate in candidates:
+                            if not candidate:
+                                continue
+                            absolute = urljoin(source_url, candidate)
+                            host = (urlparse(absolute).hostname or "").lower()
+                            path = urlparse(absolute).path.lower()
+                            if host.endswith("goalnepal.com") and ("photogalleries" in path or path.endswith((".jpg", ".jpeg", ".png", ".webp"))):
+                                if absolute not in self.images:
+                                    self.images.append(absolute)
+                parser = GalleryImageParser()
+                parser.feed(html)
+                image_urls = parser.images
+                if not image_urls:
+                    con.close()
+                    flash("No gallery photos could be detected from that link. Try adding direct image URLs manually.")
+                    return redirect("/admin/section/gallery")
+                album_title = request.form.get("title", "").strip() or "GoalNepal Photo Gallery"
+                caption = request.form.get("field1", "").strip() or album_title
+                category = request.form.get("field2", "").strip() or "MATCH PHOTOS"
+                status = request.form.get("status", "Published")
+                for index, image_url in enumerate(image_urls, 1):
+                    values = [image_url, caption + " · " + str(index), category, "Published"]
+                    con.execute("INSERT INTO admin_modules(module,title,details,status) VALUES(?,?,?,?)",
+                                ("gallery", album_title + " · " + str(index), json.dumps(values, ensure_ascii=False), status))
+                con.commit()
+                con.close()
+                flash(str(len(image_urls)) + " photos imported from the gallery link.")
+                return redirect("/admin/section/gallery")
+            except Exception:
+                con.close()
+                flash("Could not read that gallery link right now. You can add direct image URLs below.")
+                return redirect("/admin/section/gallery")
         vals = [request.form.get("field" + str(i), "").strip() for i in range(len(fields))]
         payload = json.dumps(vals, ensure_ascii=False)
         con.execute("INSERT INTO admin_modules(module,title,details,status) VALUES(?,?,?,?)",
@@ -480,7 +553,7 @@ def admin_section(module):
         except Exception:
             values = [item["details"] or ""]
         records.append({"id": item["id"], "title": item["title"], "values": values, "status": item["status"]})
-    body = render_template_string("""<div class="settings-top"><div class="settings-kicker">CLUB MANAGEMENT</div><h1>{{title}}</h1><p>{{description}}</p></div><section class="admin-module-card"><form method="post"><label>{{title}} name / title</label><input name="title" required placeholder="Enter {{title|lower}} name">{% for field in fields %}<label>{{field}}</label>{% if 'Description' in field or 'Biography' in field or 'Message' in field or 'Notes' in field %}<textarea name="field{{loop.index0}}"></textarea>{% else %}<input name="field{{loop.index0}}" {% if 'amount' in field|lower or 'price' in field|lower or 'quantity' in field|lower or 'value' in field|lower %}type="number" step="any"{% endif %}>{% endif %}{% endfor %}<label>Status</label><select name="status"><option>Active</option><option>Pending</option><option>Processing</option><option>Completed</option><option>Published</option><option>Draft</option><option>Archived</option></select><button class="settings-save">＋ Add {{title}}</button></form></section><div class="admin-module-list"><h3>{{title}} <span>{{records|length}} records</span></h3>{% for item in records %}<article><div><b>{{item.title}}</b>{% for field in fields %}{% if item.values|length > loop.index0 %}<p><strong>{{field}}:</strong> {{item.values[loop.index0]}}</p>{% endif %}{% endfor %}<small>{{item.status}}</small></div><a class="settings-edit-link" href="/admin/section/{{module}}/edit/{{item.id}}">Edit</a><form method="post" action="/admin/section/{{module}}/delete/{{item.id}}" onsubmit="return confirm('Delete this record?')"><button class="settings-delete">Remove</button></form></article>{% else %}<div class="admin-module-empty">No {{title|lower}} records yet.</div>{% endfor %}</div>""", title=title, description=description, fields=fields, records=records, module=module)
+    body = render_template_string("""<div class="settings-top"><div class="settings-kicker">CLUB MANAGEMENT</div><h1>{{title}}</h1><p>{{description}}</p></div><section class="admin-module-card"><form method="post"><label>{{title}} name / title</label><input name="title" {% if module!='gallery' %}required{% endif %} placeholder="Enter {{title|lower}} name">{% if module=='gallery' %}<div style="margin:16px 0;padding:16px;border:1px solid #334155;border-radius:10px;background:#0b1628"><label>Import from GoalNepal gallery page</label><input type="url" name="gallery_source_url" placeholder="https://goalnepal.com/photo-galleries/1603"><small style="display:block;color:#94a3b8;margin-top:8px">Paste the gallery page link. Available photos will be imported automatically.</small></div>{% endif %}{% for field in fields %}<label>{{field}}</label>{% if 'Description' in field or 'Biography' in field or 'Message' in field or 'Notes' in field %}<textarea name="field{{loop.index0}}"></textarea>{% else %}<input name="field{{loop.index0}}" {% if 'amount' in field|lower or 'price' in field|lower or 'quantity' in field|lower or 'value' in field|lower %}type="number" step="any"{% endif %}>{% endif %}{% endfor %}<label>Status</label><select name="status"><option>Active</option><option>Pending</option><option>Processing</option><option>Completed</option><option>Published</option><option>Draft</option><option>Archived</option></select><button class="settings-save">＋ Add {{title}}</button></form></section><div class="admin-module-list"><h3>{{title}} <span>{{records|length}} records</span></h3>{% for item in records %}<article><div><b>{{item.title}}</b>{% for field in fields %}{% if item.values|length > loop.index0 %}<p><strong>{{field}}:</strong> {{item.values[loop.index0]}}</p>{% endif %}{% endfor %}<small>{{item.status}}</small></div><a class="settings-edit-link" href="/admin/section/{{module}}/edit/{{item.id}}">Edit</a><form method="post" action="/admin/section/{{module}}/delete/{{item.id}}" onsubmit="return confirm('Delete this record?')"><button class="settings-delete">Remove</button></form></article>{% else %}<div class="admin-module-empty">No {{title|lower}} records yet.</div>{% endfor %}</div>""", title=title, description=description, fields=fields, records=records, module=module)
     return admin_section_page(title, body)
 
 @app.route("/admin/section/<module>/edit/<int:item_id>", methods=["GET", "POST"])
@@ -523,7 +596,7 @@ def edit_admin_module(module, item_id):
     return admin_section_page("Edit " + title, body)
 
 def admin_section_page(title, body):
-    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" ><a href="/admin/dashboard">Dashboard</a><a href="/admin/manage/players">Players</a><a href="/admin/manage/news">News</a><a href="/admin/manage/matches">Matches</a><a href="/admin/manage/league">League Table</a><a href="/admin/manage/auction">Auction</a><a href="/admin/manage/sponsors">Sponsors</a><a href="/admin/manage/messages">Messages / Inbox</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
+    shell = render_template_string("""<div class="bulls-admin-bar"><div class="bulls-admin-brand">DHARAN BULLS FC / ADMIN</div><div class="bulls-admin-actions"><a href="/admin">DASHBOARD</a><a href="/" target="_blank">VIEW SITE ↗</a><a href="/admin/logout">LOG OUT</a></div></div><div class="bulls-admin-layout"><aside class="bulls-admin-sidebar" ><a href="/admin/dashboard">Dashboard</a><a href="/admin/manage/players">Players</a><a href="/admin/manage/news">News</a><a href="/admin/manage/matches">Matches</a><a href="/admin/manage/league">League Table</a><a href="/admin/manage/auction">Auction</a><a href="/admin/manage/sponsors">Sponsors</a><a href="/admin/section/gallery">Gallery</a><a href="/admin/manage/messages">Messages / Inbox</a><a href="/admin/section/settings">Settings</a><a href="/admin/logout">Logout</a></aside><main class="bulls-admin-main"><div class="settings-app">{{body|safe}}</div></main></div>""", body=body)
     return page(title + " · Admin", "", shell)
 
 @app.post("/admin/section/<module>/delete/<int:item_id>")
