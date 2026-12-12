@@ -90,6 +90,22 @@ def init_db():
     CREATE TABLE IF NOT EXISTS admin_modules(id INTEGER PRIMARY KEY AUTOINCREMENT, module TEXT NOT NULL, title TEXT NOT NULL, details TEXT DEFAULT '', status TEXT DEFAULT 'Active', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS contact_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL, subject TEXT DEFAULT '', message TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
     """)
+    # Safe schema upgrades for databases created by the earlier single-page version.
+    migrations = {
+        "players": {"name": "TEXT DEFAULT ''", "position": "TEXT DEFAULT ''", "number": "TEXT DEFAULT ''", "note": "TEXT DEFAULT ''"},
+        "matches": {"opponent": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "venue": "TEXT DEFAULT ''"},
+        "news": {"title": "TEXT DEFAULT ''", "body": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"},
+        "sponsors": {"name": "TEXT DEFAULT ''", "tier": "TEXT DEFAULT 'Partner'", "website": "TEXT DEFAULT ''", "logo": "TEXT DEFAULT ''"},
+        "standings": {"team": "TEXT DEFAULT ''", "played": "INTEGER DEFAULT 0", "won": "INTEGER DEFAULT 0", "drawn": "INTEGER DEFAULT 0", "lost": "INTEGER DEFAULT 0", "gf": "INTEGER DEFAULT 0", "ga": "INTEGER DEFAULT 0", "points": "INTEGER DEFAULT 0"},
+        "auction_settings": {"title": "TEXT DEFAULT 'PLAYER AUCTION'", "deadline": "TEXT DEFAULT ''"},
+        "marquee_settings": {"ticker_text": "TEXT DEFAULT ''", "headline": "TEXT DEFAULT ''", "player_name": "TEXT DEFAULT ''", "player_position": "TEXT DEFAULT ''", "description": "TEXT DEFAULT ''", "image_url": "TEXT DEFAULT ''", "enabled": "INTEGER DEFAULT 1"},
+        "contact_messages": {"name": "TEXT DEFAULT ''", "email": "TEXT DEFAULT ''", "subject": "TEXT DEFAULT ''", "message": "TEXT DEFAULT ''", "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP"}
+    }
+    for table, columns in migrations.items():
+        existing = {row["column_name"] for row in con.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?", (table,)).fetchall()} if DATABASE_URL else {row["name"] for row in con.execute("PRAGMA table_info(" + table + ")").fetchall()}
+        for column, definition in columns.items():
+            if column not in existing:
+                con.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition)
     con.execute("INSERT OR IGNORE INTO auction_settings(id,title,deadline) VALUES(1,'PLAYER AUCTION','2026-12-26T00:00')")
     con.execute("INSERT OR IGNORE INTO marquee_settings(id,ticker_text,headline,player_name,player_position,description,image_url,enabled) VALUES(1,?,?,?,?,?,?,1)", ("OFFICIAL ANNOUNCEMENT ★ KIRAN CHEMJONG — DHARAN BULLS FC MARQUEE PLAYER ★ THE HERD IS HERE ★ FEAR THE HERD ★ NEPAL FOOTBALL LEAGUE SEASON ONE · 2027 ★", "OUR MARQUEE. OUR PRIDE.", "KIRAN CHEMJONG", "GOALKEEPER · NEPAL", "National team goalkeeper Kiran Chemjong joins Dharan Bulls FC as the club's confirmed marquee player for the inaugural Nepal Football League season.", "https://nfl.com.np/img/clubs/DBFC/DBFC-instagram-2.webp"))
     # Fixture listing supplied for Dharan Bulls vs Kathmandu Rayzers; schedule remains pending confirmation.
@@ -122,22 +138,6 @@ def init_db():
         else:
             con.execute("INSERT INTO admins(username,password) VALUES(?,?)",
                         (configured_user, generate_password_hash(configured_password)))
-    # Safe schema upgrades for databases created by the earlier single-page version.
-    migrations = {
-        "players": {"name": "TEXT DEFAULT ''", "position": "TEXT DEFAULT ''", "number": "TEXT DEFAULT ''", "note": "TEXT DEFAULT ''"},
-        "matches": {"opponent": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "venue": "TEXT DEFAULT ''"},
-        "news": {"title": "TEXT DEFAULT ''", "body": "TEXT DEFAULT ''", "date": "TEXT DEFAULT ''", "source": "TEXT DEFAULT ''", "source_url": "TEXT DEFAULT ''"},
-        "sponsors": {"name": "TEXT DEFAULT ''", "tier": "TEXT DEFAULT 'Partner'", "website": "TEXT DEFAULT ''", "logo": "TEXT DEFAULT ''"},
-        "standings": {"team": "TEXT DEFAULT ''", "played": "INTEGER DEFAULT 0", "won": "INTEGER DEFAULT 0", "drawn": "INTEGER DEFAULT 0", "lost": "INTEGER DEFAULT 0", "gf": "INTEGER DEFAULT 0", "ga": "INTEGER DEFAULT 0", "points": "INTEGER DEFAULT 0"},
-        "auction_settings": {"title": "TEXT DEFAULT 'PLAYER AUCTION'", "deadline": "TEXT DEFAULT ''"},
-        "marquee_settings": {"ticker_text": "TEXT DEFAULT ''", "headline": "TEXT DEFAULT ''", "player_name": "TEXT DEFAULT ''", "player_position": "TEXT DEFAULT ''", "description": "TEXT DEFAULT ''", "image_url": "TEXT DEFAULT ''", "enabled": "INTEGER DEFAULT 1"},
-        "contact_messages": {"name": "TEXT DEFAULT ''", "email": "TEXT DEFAULT ''", "subject": "TEXT DEFAULT ''", "message": "TEXT DEFAULT ''", "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP"}
-    }
-    for table, columns in migrations.items():
-        existing = {row["column_name"] for row in con.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?", (table,)).fetchall()} if DATABASE_URL else {row["name"] for row in con.execute("PRAGMA table_info(" + table + ")").fetchall()}
-        for column, definition in columns.items():
-            if column not in existing:
-                con.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition)
     # Confirmed marquee signing. Do not seed an unconfirmed full squad.
     if not con.execute("SELECT 1 FROM players WHERE name = ?", ("Kiran Chemjong",)).fetchone():
         con.execute("INSERT INTO players(name, position, number, note) VALUES(?,?,?,?)",
